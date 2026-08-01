@@ -796,3 +796,69 @@ body{margin:0;padding:0;background:var(--bg)}
 .tb-rec-mode-lbl { font-family:var(--mono); font-size:10px; color:#f87171;
   padding:3px 8px; border:.5px solid rgba(248,113,113,.28);
   background:rgba(248,113,113,.07); display:inline-flex; align-items:center; gap:4px; }
+
+/* ══════════════════════════════════════════
+   BACKGROUND THEMES
+══════════════════════════════════════════ */
+/* Theme 1: Default Cyberpunk (already styled via :root) */
+body.theme-cyberpunk { --bg:#05050f; --bg2:#07071a; --bg3:#0d0d20; --p:#8b5cf6; --pc:#c084fc; }
+/* Theme 2: Midnight Forest */
+body.theme-forest { --bg:#020d06; --bg2:#04180a; --bg3:#061f0d; --p:#10b981; --pc:#34d399; }
+body.theme-forest canvas.neon-bg { filter: hue-rotate(140deg); }
+body.theme-forest .sp-I::before { color:#00ff88; }
+body.theme-forest .sp-I::after { color:#00ffaa; }
+/* Theme 3: Solar Flare */
+body.theme-solar { --bg:#0f0500; --bg2:#1a0800; --bg3:#220b00; --p:#f97316; --pc:#fb923c; }
+body.theme-solar canvas.neon-bg { filter: hue-rotate(220deg) saturate(1.4); }
+body.theme-solar .sp-I::before { color:#ffaa00; }
+body.theme-solar .sp-I::after { color:#ff5500; }
+/* Premium custom bg */
+body.theme-custom { --bg:var(--custom-bg,#05050f); --bg2:var(--custom-bg2,#07071a); --bg3:var(--custom-bg3,#0d0d20); }
+/* Theme picker UI */
+.theme-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:.55rem; margin-bottom:.75rem; }
+.theme-opt { border:.5px solid rgba(139,92,246,.15); padding:.75rem; cursor:pointer; text-align:center; transition:all .18s; position:relative; }
+.theme-opt:hover { border-color:rgba(139,92,246,.4); }
+.theme-opt.sel { border-color:var(--p); background:rgba(139,92,246,.08); }
+.theme-opt .theme-preview { height:36px; border-radius:2px; margin-bottom:.45rem; position:relative; overflow:hidden; }
+.theme-opt .theme-name { font-family:var(--mono); font-size:10px; color:rgba(200,200,220,.6); letter-spacing:.07em; }
+.theme-opt.sel .theme-name { color:#e2e2f0; }
+.theme-opt .sel-check { position:absolute; top:4px; right:4px; width:14px; height:14px; border-radius:50%; background:var(--p); display:none; align-items:center; justify-content:center; font-size:9px; color:#fff; }
+.theme-opt.sel .sel-check { display:flex; }
+.premium-bg-upload { border:.5px dashed rgba(139,92,246,.2); padding:.75rem; text-align:center; cursor:pointer; transition:all .18s; }
+.premium-bg-upload:hover { border-color:var(--p); background:rgba(139,92,246,.04); }
+.premium-bg-upload i { font-size:22px; color:rgba(139,92,246,.35); display:block; margin-bottom:.3rem; }
+.premium-bg-upload span { font-family:var(--mono); font-size:10px; color:rgba(200,200,220,.35); }
+
+/* ══════════════════════════════════════════
+   ADMIN PANEL
+══════════════════════════════════════════ */
+.admin-icon-wrap { display:none; text-align:center; margin-top:.5rem; }
+.admin-icon-wrap.visible { display:block; }
+.admin-icon-btn { width:36px; height:36px; border-radius:50%; background:rgba(248,113,113,.1); border:.5px solid rgba(248,113,113,.3); color:#f87171; font-size:16px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; transition:all .18s; animation:admin-pulse 2.5s ease-in-out infinite; }
+.admin-icon-btn:hover { background:rgba(248,113,113,.2); border-color:#f87171; box-shadow:0 0 14px rgba(248,113,113,.35); }
+@keyframes admin-pulse { 0%,100%{box-shadow:0 0 0 0 rgba(248,113,113,.3)} 50%{box-shadow:0 0 0 6px rgba(248,113,113,0)} }
+/* Admin panel screen */
+#s-admin { background:#05050f; flex-direction:column; }
+.admin-topbar { display:flex; align-items:center; gap:.65rem; padding:.65rem 1.25rem; border-bottom:.5px solid rgba(248,113,113,.2); background:rgba(5,5,15,.98); }
+.admin-logo { font-family:var(--mono); font-size:14px; font-weight:700; color:#f87171; letter-spacing:.08em; }
+.admin-badge { font-family:var(--mono); font-size:9px; padding:2px 8px; border:.5px solid rgba(248,113,113,.35); color:rgba(248,113,113,.7); letter-spacing:.1em; text-transform:uppercase; }
+.admin-body { flex:1; overflow:auto; padding:1.5rem; }
+.admin-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:.75rem; margin-bottom:1.5rem; }
+.admin-card { background:rgba(248,113,113,.04); border:.5px solid rgba(248,113,113,.14); border-top:2px solid rgba(248,113,113,.4); padding:1.1rem; }
+.admin-card-title { font-family:var(--mono); font-size:10px; color:rgba(248,113,113,.5); letter-spacing:.13em; text-transform:uppercase; margin-bottom:.75rem; display:flex; align-items:center; gap:.4rem; }
+.admin-card-title i { font-size:13px; }
+.admin-stat { display:flex; align-items:center; justify-content:space-between; padding:.35rem 0; border-bottom:.5px solid rgba(248,113,113,.07); font-size:12px; }
+.admin-stat:last-child { border-bottom:none; }
+.admin-stat-k { color:rgba(200,200,220,.45); }
+.admin-stat-v { font-family:var(--mono); font-size:11px; color:#f87171; }
+.admin-cmd { width:100%; padding:8px; font-family:var(--mono); font-size:11px; background:rgba(248,113,113,.07); border:.5px solid rgba(248,113,113,.2); color:#f87171; cursor:pointer; letter-spacing:.07em; text-transform:uppercase; margin-bottom:.35rem; transition:all .15s; text-align:left; display:flex; align-items:center; gap:.5rem; }
+.admin-cmd:hover { background:rgba(248,113,113,.13); border-color:#f87171; }
+.admin-cmd i { font-size:13px; }
+.admin-inp { width:100%; background:rgba(248,113,113,.05); border:.5px solid rgba(248,113,113,.18); color:#e2e2f0; font-family:var(--mono); font-size:12px; padding:7px 10px; outline:none; margin-bottom:.35rem; transition:border-color .18s; }
+.admin-inp:focus { border-color:#f87171; }
+.admin-inp::placeholder { color:rgba(200,200,220,.2); }
+.admin-log { background:#030308; border:.5px solid rgba(248,113,113,.12); padding:.6rem; height:110px; overflow-y:auto; font-family:var(--mono); font-size:10px; line-height:1.7; margin-top:.35rem; }
+.admin-log-line { color:rgba(248,113,113,.6); }
+.admin-log-line.ok { color:#34d399; }
+.admin-log-line.warn { color:#fb923c; }
+.admin-section-title { font-family:var(--mono); font-size:9px; color:rgba(248,113,113,.3); letter-spacing:.16em; text-transform:uppercase; margin:1.25rem 0 .6rem; border-bottom:.5px solid rgba(248,113,113,.1); padding-bottom:.35rem; }
