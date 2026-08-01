@@ -3282,3 +3282,570 @@ function vsExtendTimeline() {
   if (rows) { rows.style.overflowX = 'auto'; rows.style.minWidth = '100%'; }
 })();
 
+
+// ═══════════════════════════════════════════════════════
+// BACKGROUND THEMES
+// ═══════════════════════════════════════════════════════
+const THEMES = ['cyberpunk','forest','solar'];
+let currentTheme = 'cyberpunk';
+
+function applyTheme(theme, optEl) {
+  // Remove all theme classes
+  THEMES.forEach(t => document.body.classList.remove('theme-'+t));
+  document.body.classList.remove('theme-custom');
+  if (theme !== 'cyberpunk') document.body.classList.add('theme-'+theme);
+  currentTheme = theme;
+  // Update option UI
+  document.querySelectorAll('.theme-opt').forEach(o => o.classList.remove('sel'));
+  if (optEl) optEl.classList.add('sel');
+  else {
+    const el = document.getElementById('theme-opt-'+theme);
+    if (el) el.classList.add('sel');
+  }
+  // Save preference
+  try { localStorage.setItem('ordeck-theme', theme); } catch(e){}
+  showToast('Theme: ' + theme.charAt(0).toUpperCase() + theme.slice(1));
+}
+
+function toggleNeon(tog) {
+  tog.classList.toggle('off');
+  const canvas = document.getElementById('nc');
+  if (canvas) canvas.style.opacity = tog.classList.contains('off') ? '0' : '1';
+}
+
+function uploadCustomBg() {
+  if (!isPremium()) { requirePremium('Custom background image'); return; }
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = () => {
+    const file = inp.files[0]; if (!file) return;
+    const url = URL.createObjectURL(file);
+    document.body.style.setProperty('--custom-bg-img', `url(${url})`);
+    document.body.style.backgroundImage = `url(${url})`;
+    document.body.style.backgroundSize = 'cover';
+    document.body.style.backgroundPosition = 'center';
+    document.body.style.backgroundAttachment = 'fixed';
+    THEMES.forEach(t => document.body.classList.remove('theme-'+t));
+    document.body.classList.add('theme-custom');
+    const lbl = document.getElementById('custom-bg-lbl');
+    if (lbl) lbl.textContent = file.name;
+    showToast('Custom background set!');
+  };
+  inp.click();
+}
+
+function applyCustomBgColor(color) {
+  if (!isPremium()) { requirePremium('Custom background colour'); return; }
+  document.body.style.backgroundColor = color;
+  document.body.style.backgroundImage = 'none';
+  THEMES.forEach(t => document.body.classList.remove('theme-'+t));
+  document.body.classList.add('theme-custom');
+  showToast('Background colour set');
+}
+
+// Restore saved theme on load
+(function restoreTheme(){
+  try {
+    const saved = localStorage.getItem('ordeck-theme');
+    if (saved && THEMES.includes(saved)) {
+      setTimeout(() => applyTheme(saved, null), 200);
+    }
+  } catch(e){}
+  // Show premium custom bg section if premium
+  setTimeout(() => {
+    const sec = document.getElementById('premium-bg-section');
+    if (sec && isPremium()) sec.style.display = 'block';
+  }, 500);
+})();
+
+// ═══════════════════════════════════════════════════════
+// ADMIN PANEL
+// ═══════════════════════════════════════════════════════
+const ADMIN_CODE = 'poiuytrewq';
+let adminUnlocked = false;
+
+// Check if admin was previously unlocked
+(function checkAdminUnlock(){
+  try {
+    if (localStorage.getItem('ordeck-admin-unlocked') === 'yes') {
+      adminUnlocked = true;
+      setTimeout(showAdminIcon, 300);
+    }
+  } catch(e){}
+})();
+
+// Hook into redeemCode function to also catch the admin code
+const _origRedeemCode = window.redeemCode;
+window.redeemCode = function() {
+  const inp = document.getElementById('redeem-inp');
+  const code = inp ? inp.value.trim() : '';
+  if (code === ADMIN_CODE) {
+    adminUnlocked = true;
+    try { localStorage.setItem('ordeck-admin-unlocked', 'yes'); } catch(e){}
+    showAdminIcon();
+    showToast('🔐 Admin panel unlocked — icon now visible on home screen');
+    if (inp) inp.value = '';
+    return;
+  }
+  if (_origRedeemCode) _origRedeemCode();
+  else {
+    // fallback if original not defined
+    const CODES = { 'ORDECK2024':true,'PROTOTYPE1':true,'UPDATEREAL':true };
+    if (CODES[code]) {
+      applyPrototypePlus();
+      showToast('Prototype+ activated!');
+      if (inp) inp.value = '';
+    } else {
+      showToast('Invalid code');
+    }
+  }
+};
+
+function showAdminIcon() {
+  const wrap = document.getElementById('admin-icon-wrap');
+  if (wrap) wrap.classList.add('visible');
+}
+
+function adminLog(msg, cls) {
+  const log = document.getElementById('admin-log');
+  if (!log) return;
+  const d = document.createElement('div');
+  d.className = 'admin-log-line ' + (cls||'');
+  d.textContent = '[' + new Date().toLocaleTimeString() + '] ' + msg;
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+}
+
+function adminLoadStats() {
+  const grid = document.getElementById('admin-stats-grid');
+  if (!grid) return;
+  const db = dbLoad();
+  const users = Object.values(db);
+  const premiumCount = users.filter(u => u.plan === 'prototype-plus').length;
+  const totalProjects = users.reduce((n,u) => n + Object.keys(u.projects||{}).length, 0);
+  const broadcastMsg = localStorage.getItem('ordeck-broadcast') || 'None';
+
+  grid.innerHTML = `
+    <div class="admin-card">
+      <div class="admin-card-title"><i class="ti ti-users" aria-hidden="true"></i> Users</div>
+      <div class="admin-stat"><span class="admin-stat-k">Total accounts</span><span class="admin-stat-v">${users.length}</span></div>
+      <div class="admin-stat"><span class="admin-stat-k">Prototype+ users</span><span class="admin-stat-v">${premiumCount}</span></div>
+      <div class="admin-stat"><span class="admin-stat-k">Standard users</span><span class="admin-stat-v">${users.length - premiumCount}</span></div>
+    </div>
+    <div class="admin-card">
+      <div class="admin-card-title"><i class="ti ti-folder" aria-hidden="true"></i> Projects</div>
+      <div class="admin-stat"><span class="admin-stat-k">Total projects</span><span class="admin-stat-v">${totalProjects}</span></div>
+      <div class="admin-stat"><span class="admin-stat-k">DB size (approx)</span><span class="admin-stat-v">${(JSON.stringify(db).length/1024).toFixed(1)} KB</span></div>
+      <div class="admin-stat"><span class="admin-stat-k">Admin code</span><span class="admin-stat-v">ACTIVE</span></div>
+    </div>
+    <div class="admin-card">
+      <div class="admin-card-title"><i class="ti ti-broadcast" aria-hidden="true"></i> Broadcast</div>
+      <div class="admin-stat"><span class="admin-stat-k">Active message</span></div>
+      <div style="font-family:var(--mono);font-size:10px;color:rgba(248,113,113,.5);margin-top:.35rem;line-height:1.6;word-break:break-all">${broadcastMsg.slice(0,100)}</div>
+    </div>
+    <div class="admin-card">
+      <div class="admin-card-title"><i class="ti ti-key" aria-hidden="true"></i> Current Session</div>
+      <div class="admin-stat"><span class="admin-stat-k">Logged in as</span><span class="admin-stat-v">${currentUser ? currentUser.email : 'No session'}</span></div>
+      <div class="admin-stat"><span class="admin-stat-k">Plan</span><span class="admin-stat-v">${currentUser ? currentUser.plan : '—'}</span></div>
+      <div class="admin-stat"><span class="admin-stat-k">Admin unlocked</span><span class="admin-stat-v">YES</span></div>
+    </div>`;
+
+  // Load coupon codes
+  const codesEl = document.getElementById('admin-codes-list');
+  if (codesEl) {
+    try {
+      const codes = JSON.parse(localStorage.getItem('ordeck-codes') || '{}');
+      codesEl.innerHTML = Object.keys(codes).map(k => `<div>${k}</div>`).join('') || '<div style="color:rgba(200,200,220,.25)">No custom codes</div>';
+    } catch(e){}
+  }
+}
+
+// Hook admin stats loading without re-wrapping go()
+// Use a MutationObserver on the admin screen instead
+document.addEventListener('DOMContentLoaded', function() {
+  const adminScreen = document.getElementById('s-admin');
+  if (!adminScreen) return;
+  const obs = new MutationObserver(function(muts) {
+    muts.forEach(function(m) {
+      if (m.target.classList.contains('active')) {
+        if (!adminUnlocked) { go('s-home'); showToast('Admin panel locked'); return; }
+        adminLog('Admin panel opened', 'ok');
+        adminLoadStats();
+      }
+    });
+  });
+  obs.observe(adminScreen, { attributes: true, attributeFilter: ['class'] });
+});
+
+function adminFindUser() {
+  const email = (document.getElementById('admin-user-search')||{}).value || '';
+  const db = dbLoad();
+  const user = db[email];
+  const res = document.getElementById('admin-user-result');
+  if (!res) return;
+  if (!user) { res.textContent = 'No user found with that email.'; return; }
+  res.innerHTML = `Name: ${user.name||'—'}<br>Plan: ${user.plan}<br>Projects: ${Object.keys(user.projects||{}).length}<br>Created: ${user.createdAt ? new Date(user.createdAt).toLocaleDateString() : '—'}`;
+  adminLog('Found user: ' + email, 'ok');
+}
+
+function adminGrantPremium() {
+  const email = (document.getElementById('admin-grant-email')||{}).value || '';
+  const db = dbLoad();
+  if (!db[email]) { showToast('User not found'); adminLog('Grant failed: user not found — ' + email); return; }
+  db[email].plan = 'prototype-plus';
+  dbSave(db);
+  adminLog('Granted Prototype+ to ' + email, 'ok');
+  showToast('Prototype+ granted to ' + email);
+  adminLoadStats();
+}
+
+function adminRevokePremium() {
+  const email = (document.getElementById('admin-grant-email')||{}).value || '';
+  const db = dbLoad();
+  if (!db[email]) { showToast('User not found'); return; }
+  db[email].plan = 'standard';
+  dbSave(db);
+  adminLog('Revoked premium from ' + email, 'warn');
+  showToast('Premium revoked from ' + email);
+  adminLoadStats();
+}
+
+function adminDeleteUser() {
+  const email = (document.getElementById('admin-del-email')||{}).value || '';
+  if (!email) return;
+  if (!confirm('Permanently delete account for ' + email + '? This cannot be undone.')) return;
+  const db = dbLoad();
+  if (!db[email]) { showToast('User not found'); return; }
+  delete db[email];
+  dbSave(db);
+  adminLog('Deleted user: ' + email, 'warn');
+  showToast('Account deleted: ' + email);
+  adminLoadStats();
+}
+
+function adminExportDB() {
+  const db = dbLoad();
+  const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'ordeck-db-' + Date.now() + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+  adminLog('DB exported', 'ok');
+  showToast('Database exported');
+}
+
+function adminClearProjects() {
+  if (!confirm('Clear ALL saved projects from ALL users? This cannot be undone.')) return;
+  const db = dbLoad();
+  Object.keys(db).forEach(k => { db[k].projects = {}; });
+  dbSave(db);
+  adminLog('All projects cleared', 'warn');
+  showToast('All projects cleared');
+  adminLoadStats();
+}
+
+function adminResetDB() {
+  if (!confirm('RESET ENTIRE DATABASE? This deletes all accounts and data permanently.')) return;
+  if (!confirm('Are you absolutely sure? Type YES in the next prompt.')) return;
+  const conf = prompt('Type RESET to confirm:');
+  if (conf !== 'RESET') { showToast('Reset cancelled'); return; }
+  try { localStorage.removeItem(ORDECK_DB_KEY); localStorage.removeItem(ORDECK_SESSION_KEY); } catch(e){}
+  adminLog('DATABASE RESET', 'warn');
+  showToast('Database reset. Reloading...');
+  setTimeout(() => location.reload(), 1500);
+}
+
+function adminBroadcast() {
+  const msg = (document.getElementById('admin-broadcast-msg')||{}).value || '';
+  if (!msg) return;
+  try { localStorage.setItem('ordeck-broadcast', msg); } catch(e){}
+  adminLog('Broadcast set: ' + msg.slice(0,40), 'ok');
+  showToast('Broadcast message saved');
+  adminLoadStats();
+}
+function adminClearBroadcast() {
+  try { localStorage.removeItem('ordeck-broadcast'); } catch(e){}
+  adminLog('Broadcast cleared', 'ok');
+  showToast('Broadcast cleared');
+  adminLoadStats();
+}
+
+function adminAddCode() {
+  const code = (document.getElementById('admin-new-code')||{}).value || '';
+  if (!code) return;
+  try {
+    const codes = JSON.parse(localStorage.getItem('ordeck-codes')||'{}');
+    codes[code.toUpperCase()] = true;
+    localStorage.setItem('ordeck-codes', JSON.stringify(codes));
+    adminLog('Coupon code added: ' + code.toUpperCase(), 'ok');
+    showToast('Code "' + code.toUpperCase() + '" added');
+    adminLoadStats();
+    if (document.getElementById('admin-new-code')) document.getElementById('admin-new-code').value = '';
+  } catch(e){}
+}
+
+function adminConsoleKey(e) {
+  if (e.key !== 'Enter') return;
+  const inp = document.getElementById('admin-console-inp');
+  const cmd = inp ? inp.value.trim() : '';
+  if (!cmd) return;
+  if (inp) inp.value = '';
+  adminLog('> ' + cmd);
+  // Basic command parser
+  const parts = cmd.split(' ');
+  switch(parts[0]) {
+    case 'help':
+      adminLog('Commands: help, users, grant [email], revoke [email], delete [email], export, reset, broadcast [msg], theme [name], premium-me', 'ok');
+      break;
+    case 'users':
+      const db = dbLoad(); adminLog('Total users: ' + Object.keys(db).length, 'ok');
+      Object.keys(db).forEach(e => adminLog('  ' + e + ' [' + db[e].plan + ']'));
+      break;
+    case 'grant':
+      if (parts[1]) { document.getElementById('admin-grant-email').value = parts[1]; adminGrantPremium(); }
+      break;
+    case 'revoke':
+      if (parts[1]) { document.getElementById('admin-grant-email').value = parts[1]; adminRevokePremium(); }
+      break;
+    case 'delete':
+      if (parts[1]) { document.getElementById('admin-del-email').value = parts[1]; adminDeleteUser(); }
+      break;
+    case 'export': adminExportDB(); break;
+    case 'reset': adminResetDB(); break;
+    case 'broadcast':
+      const msg = parts.slice(1).join(' ');
+      try { localStorage.setItem('ordeck-broadcast', msg); adminLog('Broadcast set', 'ok'); } catch(e){}
+      break;
+    case 'theme': applyTheme(parts[1]||'cyberpunk', null); adminLog('Theme set to ' + parts[1], 'ok'); break;
+    case 'premium-me':
+      applyPrototypePlus(); adminLog('Premium granted to current session', 'ok'); break;
+    default:
+      adminLog('Unknown command. Type "help" for a list.', 'warn');
+  }
+}
+
+// Show broadcast on login
+(function checkBroadcast(){
+  const msg = localStorage.getItem('ordeck-broadcast');
+  if (msg) setTimeout(() => showToast('📢 ' + msg, 5000), 2000);
+})();
+
+// ═══════════════════════════════════════════════════════
+// INSTRUMENT SOUNDS — Web Audio synthesis per drum/piano
+// ═══════════════════════════════════════════════════════
+// These are standalone synth functions that work even before
+// the main audio graph is set up, using a shared inst context.
+let instCtx = null;
+function getInstCtx() {
+  if (!instCtx || instCtx.state === 'closed') {
+    instCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (instCtx.state === 'suspended') instCtx.resume();
+  return instCtx;
+}
+
+// Master output for instruments
+function instOut() {
+  const ctx = getInstCtx();
+  const g = ctx.createGain(); g.gain.value = 0.75;
+  g.connect(ctx.destination); return { ctx, g };
+}
+
+const INST_SOUNDS = {
+  kick: function() {
+    const {ctx,g} = instOut(); const t = ctx.currentTime;
+    const osc = ctx.createOscillator(); const env = ctx.createGain();
+    osc.frequency.setValueAtTime(160, t); osc.frequency.exponentialRampToValueAtTime(40, t+0.12);
+    env.gain.setValueAtTime(1, t); env.gain.exponentialRampToValueAtTime(0.001, t+0.35);
+    osc.type = 'sine'; osc.connect(env); env.connect(g);
+    osc.start(t); osc.stop(t+0.4);
+  },
+  snare: function() {
+    const {ctx,g} = instOut(); const t = ctx.currentTime;
+    // White noise burst
+    const bufSize = ctx.sampleRate * 0.2;
+    const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i=0;i<bufSize;i++) data[i] = Math.random()*2-1;
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const filt = ctx.createBiquadFilter(); filt.type='bandpass'; filt.frequency.value=2500; filt.Q.value=0.7;
+    const env = ctx.createGain(); env.gain.setValueAtTime(0.8,t); env.gain.exponentialRampToValueAtTime(0.001,t+0.2);
+    // Snare body (tone)
+    const osc = ctx.createOscillator(); const oEnv = ctx.createGain();
+    osc.type='triangle'; osc.frequency.value=220;
+    oEnv.gain.setValueAtTime(0.5,t); oEnv.gain.exponentialRampToValueAtTime(0.001,t+0.12);
+    src.connect(filt); filt.connect(env); env.connect(g);
+    osc.connect(oEnv); oEnv.connect(g);
+    src.start(t); osc.start(t); osc.stop(t+0.2);
+  },
+  hihat: function() {
+    const {ctx,g} = instOut(); const t = ctx.currentTime;
+    const bufSize = ctx.sampleRate*0.08;
+    const buf = ctx.createBuffer(1,bufSize,ctx.sampleRate);
+    const d = buf.getChannelData(0); for(let i=0;i<bufSize;i++) d[i]=Math.random()*2-1;
+    const src = ctx.createBufferSource(); src.buffer=buf;
+    const hp = ctx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=9000;
+    const env = ctx.createGain(); env.gain.setValueAtTime(0.55,t); env.gain.exponentialRampToValueAtTime(0.001,t+0.08);
+    src.connect(hp); hp.connect(env); env.connect(g); src.start(t);
+  },
+  openhat: function() {
+    const {ctx,g} = instOut(); const t = ctx.currentTime;
+    const bufSize = ctx.sampleRate*0.35;
+    const buf = ctx.createBuffer(1,bufSize,ctx.sampleRate);
+    const d = buf.getChannelData(0); for(let i=0;i<bufSize;i++) d[i]=Math.random()*2-1;
+    const src = ctx.createBufferSource(); src.buffer=buf;
+    const hp = ctx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=7000;
+    const env = ctx.createGain(); env.gain.setValueAtTime(0.45,t); env.gain.exponentialRampToValueAtTime(0.001,t+0.35);
+    src.connect(hp); hp.connect(env); env.connect(g); src.start(t);
+  },
+  clap: function() {
+    const {ctx,g} = instOut(); const t = ctx.currentTime;
+    // Three rapid noise bursts
+    [0,0.01,0.025].forEach(delay => {
+      const bufSize = ctx.sampleRate*0.07;
+      const buf = ctx.createBuffer(1,bufSize,ctx.sampleRate);
+      const d = buf.getChannelData(0); for(let i=0;i<bufSize;i++) d[i]=Math.random()*2-1;
+      const src = ctx.createBufferSource(); src.buffer=buf;
+      const bp = ctx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=1100; bp.Q.value=0.5;
+      const env = ctx.createGain(); env.gain.setValueAtTime(0.7,t+delay); env.gain.exponentialRampToValueAtTime(0.001,t+delay+0.1);
+      src.connect(bp); bp.connect(env); env.connect(g); src.start(t+delay);
+    });
+  },
+  tomHi: function() {
+    const {ctx,g} = instOut(); const t = ctx.currentTime;
+    const osc = ctx.createOscillator(); const env = ctx.createGain();
+    osc.type='sine'; osc.frequency.setValueAtTime(300,t); osc.frequency.exponentialRampToValueAtTime(120,t+0.2);
+    env.gain.setValueAtTime(0.9,t); env.gain.exponentialRampToValueAtTime(0.001,t+0.25);
+    osc.connect(env); env.connect(g); osc.start(t); osc.stop(t+0.3);
+  },
+  tomMid: function() {
+    const {ctx,g} = instOut(); const t = ctx.currentTime;
+    const osc = ctx.createOscillator(); const env = ctx.createGain();
+    osc.type='sine'; osc.frequency.setValueAtTime(200,t); osc.frequency.exponentialRampToValueAtTime(80,t+0.25);
+    env.gain.setValueAtTime(0.9,t); env.gain.exponentialRampToValueAtTime(0.001,t+0.3);
+    osc.connect(env); env.connect(g); osc.start(t); osc.stop(t+0.35);
+  },
+  tomLow: function() {
+    const {ctx,g} = instOut(); const t = ctx.currentTime;
+    const osc = ctx.createOscillator(); const env = ctx.createGain();
+    osc.type='sine'; osc.frequency.setValueAtTime(120,t); osc.frequency.exponentialRampToValueAtTime(50,t+0.3);
+    env.gain.setValueAtTime(1,t); env.gain.exponentialRampToValueAtTime(0.001,t+0.4);
+    osc.connect(env); env.connect(g); osc.start(t); osc.stop(t+0.45);
+  },
+  bass: function() {
+    const {ctx,g} = instOut(); const t = ctx.currentTime;
+    const osc = ctx.createOscillator(); const env = ctx.createGain();
+    osc.type='sawtooth'; osc.frequency.value=55;
+    const lp = ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=400;
+    env.gain.setValueAtTime(0.8,t); env.gain.exponentialRampToValueAtTime(0.001,t+0.5);
+    osc.connect(lp); lp.connect(env); env.connect(g); osc.start(t); osc.stop(t+0.55);
+  },
+  synth: function() {
+    const {ctx,g} = instOut(); const t = ctx.currentTime;
+    const osc = ctx.createOscillator(); const osc2 = ctx.createOscillator();
+    const env = ctx.createGain();
+    osc.type='sawtooth'; osc.frequency.value=440;
+    osc2.type='sawtooth'; osc2.frequency.value=443.5; // slight detune
+    const lp = ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=1200;
+    lp.frequency.setValueAtTime(2000,t); lp.frequency.exponentialRampToValueAtTime(600,t+0.25);
+    env.gain.setValueAtTime(0,t); env.gain.linearRampToValueAtTime(0.55,t+0.01);
+    env.gain.exponentialRampToValueAtTime(0.001,t+0.4);
+    osc.connect(lp); osc2.connect(lp); lp.connect(env); env.connect(g);
+    osc.start(t); osc2.start(t); osc.stop(t+0.45); osc2.stop(t+0.45);
+  },
+  perc: function() {
+    const {ctx,g} = instOut(); const t = ctx.currentTime;
+    const osc = ctx.createOscillator(); const env = ctx.createGain();
+    osc.type='square'; osc.frequency.setValueAtTime(800,t); osc.frequency.exponentialRampToValueAtTime(200,t+0.08);
+    env.gain.setValueAtTime(0.6,t); env.gain.exponentialRampToValueAtTime(0.001,t+0.12);
+    osc.connect(env); env.connect(g); osc.start(t); osc.stop(t+0.15);
+  },
+  fx: function() {
+    const {ctx,g} = instOut(); const t = ctx.currentTime;
+    // Sweep noise + pitch rise
+    const bufSize = ctx.sampleRate*0.5;
+    const buf = ctx.createBuffer(1,bufSize,ctx.sampleRate);
+    const d = buf.getChannelData(0); for(let i=0;i<bufSize;i++) d[i]=(Math.random()*2-1)*Math.exp(-i/(bufSize*0.3));
+    const src = ctx.createBufferSource(); src.buffer=buf;
+    const osc = ctx.createOscillator(); const oEnv = ctx.createGain();
+    osc.type='sawtooth'; osc.frequency.setValueAtTime(200,t); osc.frequency.exponentialRampToValueAtTime(2000,t+0.3);
+    oEnv.gain.setValueAtTime(0.4,t); oEnv.gain.exponentialRampToValueAtTime(0.001,t+0.35);
+    const nEnv = ctx.createGain(); nEnv.gain.setValueAtTime(0.3,t); nEnv.gain.exponentialRampToValueAtTime(0.001,t+0.5);
+    src.connect(nEnv); nEnv.connect(g); osc.connect(oEnv); oEnv.connect(g);
+    src.start(t); osc.start(t); osc.stop(t+0.4);
+  }
+};
+
+// Map drum pad sound name → inst sound key
+const DRUM_SOUND_MAP = {
+  kick:'kick', snare:'snare', hihat:'hihat', openhat:'openhat',
+  clap:'clap', tomHi:'tomHi', tomMid:'tomMid', tomLow:'tomLow',
+  bass:'bass', synth:'synth', perc:'perc', fx:'fx'
+};
+
+// Override hitDrum to use real instrument sounds
+const _origHitDrum = window.hitDrum;
+window.hitDrum = function(i) {
+  const pad = DRUM_PADS[i];
+  // Play the instrument sound
+  const soundFn = INST_SOUNDS[DRUM_SOUND_MAP[pad.sound] || pad.sound];
+  if (soundFn) {
+    try { soundFn(); } catch(e){}
+  }
+  // Animate pad
+  const el = document.getElementById('drum-pad-' + i);
+  if (el) { el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 120); }
+  // Stamp into sequencer if playing (same as before)
+  if (tbProj && tbPlaying) {
+    const patKey = tbProj.order[tbArrIdx] || tbProj.order[0];
+    const step = tbBeat;
+    const pat = tbProj.patterns[patKey];
+    const ti = tbProj.tracks.findIndex(t => t.sound === pad.sound);
+    if (ti !== -1 && pat && pat[ti]) {
+      pat[ti][step] = 1;
+      if (typeof tbRenderGrid === 'function') tbRenderGrid();
+    }
+  }
+};
+
+// Piano also gets real instrument sound (already uses Web Audio via playPianoNote)
+// but override to use instCtx instead of actx
+const _origPlayPianoNote = window.playPianoNote;
+window.playPianoNote = function(note, octave) {
+  const fullNote = note + octave;
+  const freq = noteToFreq(note, octave);
+  const ctx = getInstCtx(); const t = ctx.currentTime;
+  // Rich piano-like sound: triangle + slight detune + decay envelope
+  const osc1 = ctx.createOscillator(); const osc2 = ctx.createOscillator();
+  const osc3 = ctx.createOscillator();
+  const env = ctx.createGain();
+  osc1.type='triangle'; osc1.frequency.value=freq;
+  osc2.type='sine';    osc2.frequency.value=freq*2.001; // 2nd harmonic
+  osc3.type='sine';    osc3.frequency.value=freq*3.002; // 3rd harmonic
+  const g1=ctx.createGain(); g1.gain.value=0.55;
+  const g2=ctx.createGain(); g2.gain.value=0.2;
+  const g3=ctx.createGain(); g3.gain.value=0.08;
+  env.gain.setValueAtTime(0,t); env.gain.linearRampToValueAtTime(0.7,t+0.008);
+  env.gain.exponentialRampToValueAtTime(0.3,t+0.15);
+  env.gain.exponentialRampToValueAtTime(0.001,t+1.4);
+  osc1.connect(g1); osc2.connect(g2); osc3.connect(g3);
+  g1.connect(env); g2.connect(env); g3.connect(env);
+  env.connect(ctx.destination);
+  osc1.start(t); osc2.start(t); osc3.start(t);
+  osc1.stop(t+1.5); osc2.stop(t+1.5); osc3.stop(t+1.5);
+  // UI
+  const lbl = document.getElementById('piano-last-note');
+  if (lbl) lbl.textContent = fullNote;
+  if (pianoRecording) {
+    pianoNotes.push({ note: fullNote, freq, time: ctx.currentTime - pianoRecStart });
+  }
+};
+
+// Premium: unlock custom bg section when premium is applied
+const _origApplyPP2 = window.applyPrototypePlus;
+window.applyPrototypePlus = function() {
+  if (_origApplyPP2) _origApplyPP2();
+  const sec = document.getElementById('premium-bg-section');
+  if (sec) sec.style.display = 'block';
+};

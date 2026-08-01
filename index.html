@@ -90,7 +90,8 @@
     </div>
   </div>
   <div class="hero">
-    <div class="hbadge">Beta — Unified Creative System</div>
+    <div class="admin-icon-wrap" id="admin-icon-wrap"><button class="admin-icon-btn" onclick="go('s-admin')" title="Admin Panel"><i class="ti ti-shield-lock" aria-hidden="true"></i></button></div>
+      <div class="hbadge">Beta — Unified Creative System</div>
     <h1 class="htitle">Create without<br><span class="acc">limits.</span></h1>
     <p class="hdesc">Music, animation, and game development — one workspace for every innovator.</p>
     <div class="hctas">
@@ -576,7 +577,54 @@
       <div id="sp" class="on"><div class="set-st">Profile</div><div class="set-ss">Manage your ORDECK identity.</div><div class="set-card"><div class="set-row"><div><div class="set-rl">Name</div></div><input class="set-inp" value="Zero K"></div><div class="set-row"><div><div class="set-rl">Username</div></div><input class="set-inp" value="@zerok"></div><div class="set-row"><div><div class="set-rl">Email</div></div><input class="set-inp" value="zerok@ordeck.app"></div></div><button class="set-btn p" style="margin-top:.5rem">Save changes</button></div>
       <div id="sb"><div class="set-st">Billing</div><div class="set-ss">Manage your plan.</div><div class="set-card"><div class="set-row"><div><div class="set-rl">Plan</div><div class="set-rs">Limited tools and effects</div></div><span id="billing-plan-badge" style="font-family:var(--mono);font-size:10px;color:rgba(200,200,220,.32);border:.5px solid rgba(200,200,220,.13);padding:2px 7px">Standard — Free</span></div><div class="set-row"><div><div class="set-rl">Storage</div></div><span id="billing-storage" style="font-family:var(--mono);font-size:11px;color:#f59e0b">1.6 GB / 2 GB</span></div><div class="set-row"><div><div class="set-rl">Projects</div></div><span id="billing-projects" style="font-family:var(--mono);font-size:11px;color:#f59e0b">2 / 3</span></div></div><div class="up-strip" id="billing-upstrip"><div class="up-t">Unlock <b>Prototype+</b> — unlimited storage, all effects, AI tools.</div><button class="up-btn" onclick="go('s-payment')">Upgrade ↗</button></div><div class="redeem-box"><div class="redeem-t">Redeem a code</div><div class="redeem-row"><input class="set-inp" id="redeem-inp" placeholder="Enter a code" style="flex:1;text-transform:uppercase" onkeydown="if(event.key==='Enter')redeemCode()"><button class="set-btn p" onclick="redeemCode()">Redeem</button></div><div class="redeem-msg" id="redeem-msg"></div></div></div>
       <div id="ss"><div class="set-st">Security</div><div class="set-ss">Keep your account safe.</div><div class="set-card"><div class="set-row"><div><div class="set-rl">Password</div><div class="set-rs">Last changed 30 days ago</div></div><button class="set-btn p">Change</button></div><div class="set-row"><div><div class="set-rl">Two-factor auth</div></div><div class="set-tog off" onclick="this.classList.toggle('off')"><div class="set-tog-t"></div></div></div><div class="set-row"><div><div class="set-rl">Active sessions</div><div class="set-rs">2 devices</div></div><button class="set-btn d">Sign out all</button></div></div></div>
-      <div id="sa"><div class="set-st">Appearance</div><div class="set-ss">Customise how ORDECK looks.</div><div class="set-card"><div class="set-row"><div><div class="set-rl">Theme</div></div><span class="set-val">Dark Cyberpunk</span></div><div class="set-row"><div><div class="set-rl">Accent colour</div></div><span style="font-family:var(--mono);font-size:11px;color:#8b5cf6">Purple</span></div><div class="set-row"><div><div class="set-rl">Neon background</div></div><div class="set-tog" onclick="this.classList.toggle('off')"><div class="set-tog-t"></div></div></div><div class="set-row"><div><div class="set-rl">Reduce motion</div></div><div class="set-tog off" onclick="this.classList.toggle('off')"><div class="set-tog-t"></div></div></div></div></div>
+      <div id="sa">
+  <div class="set-st">Appearance</div>
+  <div class="set-ss">Choose a background theme and customise ORDECK's look.</div>
+  <div class="set-card" style="margin-bottom:.75rem">
+    <div style="font-family:var(--mono);font-size:9px;color:rgba(200,200,220,.28);letter-spacing:.13em;text-transform:uppercase;margin-bottom:.65rem">Background Theme</div>
+    <div class="theme-grid">
+      <div class="theme-opt sel" id="theme-opt-cyberpunk" onclick="applyTheme('cyberpunk',this)">
+        <div class="theme-preview" style="background:linear-gradient(135deg,#05050f,#0d0d20);border:.5px solid rgba(139,92,246,.25)">
+          <div style="position:absolute;inset:0;background:repeating-linear-gradient(45deg,rgba(139,92,246,.08) 0,rgba(139,92,246,.08) 1px,transparent 1px,transparent 8px)"></div>
+          <div style="position:absolute;bottom:4px;left:50%;transform:translateX(-50%);width:30px;height:2px;background:#8b5cf6;border-radius:1px"></div>
+        </div>
+        <div class="theme-name">Cyberpunk</div>
+        <div class="sel-check">✓</div>
+      </div>
+      <div class="theme-opt" id="theme-opt-forest" onclick="applyTheme('forest',this)">
+        <div class="theme-preview" style="background:linear-gradient(135deg,#020d06,#061f0d);border:.5px solid rgba(16,185,129,.2)">
+          <div style="position:absolute;inset:0;background:repeating-linear-gradient(45deg,rgba(16,185,129,.08) 0,rgba(16,185,129,.08) 1px,transparent 1px,transparent 8px)"></div>
+          <div style="position:absolute;bottom:4px;left:50%;transform:translateX(-50%);width:30px;height:2px;background:#10b981;border-radius:1px"></div>
+        </div>
+        <div class="theme-name">Midnight Forest</div>
+        <div class="sel-check">✓</div>
+      </div>
+      <div class="theme-opt" id="theme-opt-solar" onclick="applyTheme('solar',this)">
+        <div class="theme-preview" style="background:linear-gradient(135deg,#0f0500,#220b00);border:.5px solid rgba(249,115,22,.2)">
+          <div style="position:absolute;inset:0;background:repeating-linear-gradient(45deg,rgba(249,115,22,.08) 0,rgba(249,115,22,.08) 1px,transparent 1px,transparent 8px)"></div>
+          <div style="position:absolute;bottom:4px;left:50%;transform:translateX(-50%);width:30px;height:2px;background:#f97316;border-radius:1px"></div>
+        </div>
+        <div class="theme-name">Solar Flare</div>
+        <div class="sel-check">✓</div>
+      </div>
+    </div>
+    <div id="premium-bg-section" style="display:none">
+      <div style="font-family:var(--mono);font-size:9px;color:rgba(200,200,220,.28);letter-spacing:.13em;text-transform:uppercase;margin-bottom:.45rem">Custom Background <span style="color:#c084fc">(Prototype+)</span></div>
+      <div class="premium-bg-upload" onclick="uploadCustomBg()">
+        <i class="ti ti-photo-up" aria-hidden="true"></i>
+        <span id="custom-bg-lbl">Click to upload an image</span>
+      </div>
+      <div style="margin-top:.4rem;display:flex;gap:.4rem">
+        <input class="admin-inp" id="custom-bg-color" type="color" value="#05050f" style="width:36px;height:28px;padding:2px;cursor:pointer" oninput="applyCustomBgColor(this.value)" title="Pick background colour">
+        <span style="font-family:var(--mono);font-size:10px;color:rgba(200,200,220,.35);align-self:center">or pick a colour</span>
+      </div>
+    </div>
+  </div>
+  <div class="set-card">
+    <div class="set-row"><div><div class="set-rl">Neon background</div></div><div class="set-tog" id="neon-tog" onclick="toggleNeon(this)"><div class="set-tog-t"></div></div></div>
+    <div class="set-row"><div><div class="set-rl">Reduce motion</div></div><div class="set-tog off" onclick="this.classList.toggle('off')"><div class="set-tog-t"></div></div></div>
+  </div>
+</div>
       <div id="sn"><div class="set-st">Notifications</div><div class="set-ss">Control what ORDECK notifies you about.</div><div class="set-card"><div class="set-row"><div><div class="set-rl">Export complete</div></div><div class="set-tog" onclick="this.classList.toggle('off')"><div class="set-tog-t"></div></div></div><div class="set-row"><div><div class="set-rl">New features</div></div><div class="set-tog" onclick="this.classList.toggle('off')"><div class="set-tog-t"></div></div></div><div class="set-row"><div><div class="set-rl">Billing alerts</div></div><div class="set-tog" onclick="this.classList.toggle('off')"><div class="set-tog-t"></div></div></div></div></div>
       <div id="sc"><div class="set-st">Storage</div><div class="set-ss">Files and cloud connections.</div><div class="set-card"><div class="set-row"><div><div class="set-rl">Local</div></div><span class="set-val">1.6 GB / 2 GB</span></div><div class="set-row"><div><div class="set-rl">Google Drive</div></div><button class="set-btn p">Connect</button></div><div class="set-row"><div><div class="set-rl">Dropbox</div></div><button class="set-btn p">Connect</button></div><div class="set-row"><div><div class="set-rl">ORDECK Cloud</div><div class="set-rs">Prototype+ only</div></div><span id="cloud-lock-status" style="font-family:var(--mono);font-size:10px;color:rgba(200,200,220,.2)">Locked</span></div></div></div>
       <div id="sau"><div class="set-st">Audio</div><div class="set-ss">Configure Tidal Beat and background music.</div>
@@ -744,5 +792,68 @@
   <div class="enlarge-content" id="enlarge-content"></div>
 </div>
 <script src="js/app.js"></script>
+
+<!-- ADMIN PANEL -->
+<div class="screen z1" id="s-admin">
+  <div class="admin-topbar">
+    <span class="admin-logo"><i class="ti ti-shield-lock" aria-hidden="true"></i> ORDECK ADMIN</span>
+    <span class="admin-badge">Root Access</span>
+    <button class="back-btn" onclick="go('s-home')" style="margin-left:auto;border-color:rgba(248,113,113,.25);color:rgba(248,113,113,.5)">← Home</button>
+  </div>
+  <div class="admin-body">
+    <div class="admin-section-title"><i class="ti ti-chart-bar" aria-hidden="true"></i> Platform Stats</div>
+    <div class="admin-grid" id="admin-stats-grid"></div>
+
+    <div class="admin-section-title"><i class="ti ti-users" aria-hidden="true"></i> User Management</div>
+    <div class="admin-grid">
+      <div class="admin-card">
+        <div class="admin-card-title"><i class="ti ti-user-search" aria-hidden="true"></i> Find User</div>
+        <input class="admin-inp" id="admin-user-search" type="email" placeholder="user@email.com">
+        <button class="admin-cmd" onclick="adminFindUser()"><i class="ti ti-search" aria-hidden="true"></i> Look up account</button>
+        <div id="admin-user-result" style="font-family:var(--mono);font-size:11px;color:rgba(248,113,113,.6);min-height:20px"></div>
+      </div>
+      <div class="admin-card">
+        <div class="admin-card-title"><i class="ti ti-crown" aria-hidden="true"></i> Grant Premium</div>
+        <input class="admin-inp" id="admin-grant-email" type="email" placeholder="user@email.com">
+        <button class="admin-cmd" onclick="adminGrantPremium()"><i class="ti ti-star" aria-hidden="true"></i> Grant Prototype+</button>
+        <button class="admin-cmd" onclick="adminRevokePremium()"><i class="ti ti-star-off" aria-hidden="true"></i> Revoke Premium</button>
+      </div>
+      <div class="admin-card">
+        <div class="admin-card-title"><i class="ti ti-trash" aria-hidden="true"></i> Delete Account</div>
+        <input class="admin-inp" id="admin-del-email" type="email" placeholder="user@email.com">
+        <button class="admin-cmd" onclick="adminDeleteUser()" style="color:#f87171"><i class="ti ti-user-x" aria-hidden="true"></i> Delete user permanently</button>
+      </div>
+    </div>
+
+    <div class="admin-section-title"><i class="ti ti-settings" aria-hidden="true"></i> Platform Controls</div>
+    <div class="admin-grid">
+      <div class="admin-card">
+        <div class="admin-card-title"><i class="ti ti-database" aria-hidden="true"></i> Data</div>
+        <button class="admin-cmd" onclick="adminExportDB()"><i class="ti ti-download" aria-hidden="true"></i> Export full DB (JSON)</button>
+        <button class="admin-cmd" onclick="adminClearProjects()"><i class="ti ti-files-off" aria-hidden="true"></i> Clear all projects</button>
+        <button class="admin-cmd" onclick="adminResetDB()" style="color:#f87171"><i class="ti ti-alert-triangle" aria-hidden="true"></i> RESET ENTIRE DATABASE</button>
+      </div>
+      <div class="admin-card">
+        <div class="admin-card-title"><i class="ti ti-broadcast" aria-hidden="true"></i> Broadcast</div>
+        <textarea class="admin-inp" id="admin-broadcast-msg" rows="3" placeholder="Message to show all users on next login..."></textarea>
+        <button class="admin-cmd" onclick="adminBroadcast()"><i class="ti ti-send" aria-hidden="true"></i> Set broadcast message</button>
+        <button class="admin-cmd" onclick="adminClearBroadcast()"><i class="ti ti-x" aria-hidden="true"></i> Clear message</button>
+      </div>
+      <div class="admin-card">
+        <div class="admin-card-title"><i class="ti ti-key" aria-hidden="true"></i> Coupon Codes</div>
+        <input class="admin-inp" id="admin-new-code" type="text" placeholder="New coupon code">
+        <button class="admin-cmd" onclick="adminAddCode()"><i class="ti ti-plus" aria-hidden="true"></i> Add coupon code</button>
+        <div id="admin-codes-list" style="font-family:var(--mono);font-size:10px;color:rgba(248,113,113,.5);margin-top:.35rem;line-height:1.8"></div>
+      </div>
+    </div>
+
+    <div class="admin-section-title"><i class="ti ti-terminal" aria-hidden="true"></i> Console</div>
+    <div style="max-width:600px">
+      <input class="admin-inp" id="admin-console-inp" placeholder="Type a command..." onkeydown="adminConsoleKey(event)">
+      <div class="admin-log" id="admin-log"></div>
+    </div>
+  </div>
+</div>
+
 </body>
 </html>
