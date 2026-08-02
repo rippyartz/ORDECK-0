@@ -4360,3 +4360,492 @@ setTimeout(function() {
     fpPoll();
   }
 }, 1500);
+
+// ═══════════════════════════════════════════════════════
+// PROJECT UPLOAD & EXPLORE SYSTEM
+// Stored in localStorage key: 'ordeck-published-projects'
+// Each project: { id, studio, name, desc, visibility,
+//   tags, thumbUrl, license, collabs, author, authorName,
+//   likes:[], comments:[], createdAt, updatedAt }
+// ═══════════════════════════════════════════════════════
+
+const PROJ_DB_KEY = 'ordeck-published-projects';
+let upStudio     = 'tb';
+let upVisibility = 'public';
+let upTags       = [];
+let upThumbUrl   = null;
+let upThumbInput = null;
+let exploreCurrentFilter = 'all';
+let exploreCurrentSort   = 'recent';
+let pvCurrentProject     = null;
+
+// ── TAG options per studio ──
+const STUDIO_TAGS = {
+  tb: ['Hip-hop','Lo-fi','Trap','Afrobeats','EDM','R&B','Pop','Experimental','Drill','Jazz','Soul','Reggae'],
+  vs: ['Cinematic','Animation','Tutorial','Vlog','Music Video','Short Film','Lyric Video','Motion Graphics','Ad'],
+  ds: ['Platformer','Puzzle','Shooter','RPG','Arcade','Top-down','Runner','Horror','Strategy']
+};
+const STUDIO_META = {
+  tb: { label:'Tidal Beat', color:'#c084fc', borderColor:'rgba(192,132,252,.5)', bg:'rgba(192,132,252,.1)', icon:'ti-music' },
+  vs: { label:'Visual Studio', color:'#22d3ee', borderColor:'rgba(34,211,238,.5)', bg:'rgba(34,211,238,.1)', icon:'ti-video' },
+  ds: { label:'Dev Studio', color:'#34d399', borderColor:'rgba(52,211,153,.5)', bg:'rgba(52,211,153,.1)', icon:'ti-code' }
+};
+
+// ── DB helpers ──
+function projDBLoad() {
+  try { return JSON.parse(localStorage.getItem(PROJ_DB_KEY) || '[]'); } catch(e) { return []; }
+}
+function projDBSave(arr) {
+  try { localStorage.setItem(PROJ_DB_KEY, JSON.stringify(arr)); } catch(e) { showToast('Storage full — delete some projects to free space'); }
+}
+function projGenId() { return 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2,7); }
+
+// ── Open upload modal ──
+function openUploadModal(studio) {
+  if (!currentUser) { requireAuth(() => openUploadModal(studio)); return; }
+  upStudio     = studio || 'tb';
+  upVisibility = 'public';
+  upTags       = [];
+  upThumbUrl   = null;
+  const meta   = STUDIO_META[upStudio];
+
+  // Pre-fill name from current project
+  const projName = (curProj[upStudio] && curProj[upStudio].name) || '';
+  const nameInp  = document.getElementById('up-name');
+  if (nameInp) nameInp.value = projName;
+
+  // Studio display
+  const studioDisp = document.getElementById('up-studio-display');
+  if (studioDisp) {
+    studioDisp.innerHTML = `<i class="ti ${meta.icon}" aria-hidden="true"></i> ${meta.label}`;
+    studioDisp.style.color = meta.color;
+    studioDisp.style.borderColor = meta.borderColor;
+    studioDisp.style.background  = meta.bg;
+  }
+
+  // Tags
+  const tagsRow = document.getElementById('up-tags-row');
+  if (tagsRow) {
+    tagsRow.innerHTML = STUDIO_TAGS[upStudio].map(tag =>
+      `<div class="upload-tag" onclick="upToggleTag(this,'${tag}')">${tag}</div>`
+    ).join('');
+  }
+
+  // Reset visibility
+  upSetVis('public');
+
+  // Reset thumb
+  const prev = document.getElementById('up-thumb-preview');
+  const zone = document.getElementById('up-thumb-zone');
+  if (prev) { prev.src=''; prev.style.display='none'; }
+  if (zone) zone.style.display = 'block';
+
+  // Clear desc / collab
+  const desc = document.getElementById('up-desc'); if (desc) desc.value = '';
+  const col  = document.getElementById('up-collab'); if (col) col.value = '';
+
+  document.getElementById('upload-modal').classList.add('open');
+}
+function closeUploadModal() {
+  document.getElementById('upload-modal').classList.remove('open');
+}
+
+function upSetVis(v) {
+  upVisibility = v;
+  document.getElementById('up-vis-public').classList.toggle('sel',  v === 'public');
+  document.getElementById('up-vis-private').classList.toggle('sel', v === 'private');
+}
+
+function upToggleTag(el, tag) {
+  el.classList.toggle('sel');
+  if (el.classList.contains('sel')) { if (!upTags.includes(tag)) upTags.push(tag); }
+  else { upTags = upTags.filter(t => t !== tag); }
+}
+
+function upPickThumb() {
+  if (!upThumbInput) {
+    upThumbInput = document.createElement('input');
+    upThumbInput.type = 'file'; upThumbInput.accept = 'image/*';
+    upThumbInput.onchange = () => {
+      const file = upThumbInput.files[0]; if (!file) return;
+      if (file.size > 2 * 1024 * 1024) { showToast('Thumbnail must be under 2MB'); return; }
+      const reader = new FileReader();
+      reader.onload = e => {
+        upThumbUrl = e.target.result;
+        const prev = document.getElementById('up-thumb-preview');
+        const zone = document.getElementById('up-thumb-zone');
+        if (prev) { prev.src = upThumbUrl; prev.style.display = 'block'; }
+        if (zone) zone.style.display = 'none';
+      };
+      reader.readAsDataURL(file);
+    };
+  }
+  upThumbInput.click();
+}
+
+function submitUpload() {
+  if (!currentUser) { showToast('Log in to publish'); return; }
+  const name = (document.getElementById('up-name').value || '').trim();
+  if (!name) { showToast('Give your project a name'); document.getElementById('up-name').focus(); return; }
+  const desc    = (document.getElementById('up-desc').value || '').trim();
+  const collab  = (document.getElementById('up-collab').value || '').trim();
+  const license = document.getElementById('up-license').value;
+  const collabs = collab ? collab.split(',').map(s => s.trim()).filter(Boolean) : [];
+
+  const proj = {
+    id:          projGenId(),
+    studio:      upStudio,
+    name,
+    desc,
+    visibility:  upVisibility,
+    tags:        [...upTags],
+    thumbUrl:    upThumbUrl,
+    license,
+    collabs,
+    author:      currentUser.email,
+    authorName:  currentUser.name || currentUser.email.split('@')[0],
+    likes:       [],
+    comments:    [],
+    views:       0,
+    createdAt:   Date.now(),
+    updatedAt:   Date.now()
+  };
+
+  const all = projDBLoad();
+  all.unshift(proj);
+  projDBSave(all);
+
+  closeUploadModal();
+  showToast(`"${name}" published! ${upVisibility === 'private' ? '(Private)' : '🎉'}`)
+
+  // Refresh explore
+  exploreRender();
+  homeExploreRender();
+}
+
+// ── Explore / Browse ──
+let exploreSortMode = 'recent';
+let exploreFilterMode = 'all';
+
+function exploreFilterFull(el, filter) {
+  exploreFilterMode = filter;
+  document.querySelectorAll('#s-explore .explore-filter').forEach(b => b.classList.remove('sel'));
+  el.classList.add('sel');
+  exploreRender();
+}
+function exploreSort(mode, el) {
+  exploreSortMode = mode;
+  document.querySelectorAll('#s-explore .explore-filter').forEach(b => b.classList.remove('sel'));
+  el.classList.add('sel');
+  exploreRender();
+}
+function exploreFilter(el, filter) {
+  exploreFilterMode = filter;
+  document.querySelectorAll('#home-explore-section .explore-filter').forEach(b => b.classList.remove('sel'));
+  el.classList.add('sel');
+  homeExploreRender();
+}
+
+function exploreGetFiltered() {
+  const all  = projDBLoad();
+  const me   = currentUser ? currentUser.email : null;
+  const search = (document.getElementById('explore-search') || {}).value || '';
+  let list = all.filter(p => {
+    if (p.visibility !== 'public' && p.author !== me) return false;
+    if (exploreFilterMode !== 'all' && p.studio !== exploreFilterMode) return false;
+    if (exploreSortMode === 'mine' && p.author !== me) return false;
+    if (search) {
+      const q = search.toLowerCase();
+      return p.name.toLowerCase().includes(q) || (p.desc||'').toLowerCase().includes(q) || (p.tags||[]).some(t => t.toLowerCase().includes(q));
+    }
+    return true;
+  });
+  if (exploreSortMode === 'likes') list.sort((a,b) => (b.likes||[]).length - (a.likes||[]).length);
+  else list.sort((a,b) => b.createdAt - a.createdAt);
+  return list;
+}
+
+function exploreRender() {
+  const grid = document.getElementById('explore-full-grid');
+  const count = document.getElementById('explore-count');
+  if (!grid) return;
+  const list = exploreGetFiltered();
+  if (count) count.textContent = list.length + ' project' + (list.length !== 1 ? 's' : '');
+  if (list.length === 0) {
+    grid.innerHTML = '<div class="explore-empty">No projects found.<br>Be the first — publish yours from any studio!</div>';
+    return;
+  }
+  grid.innerHTML = list.map(p => projCardHTML(p)).join('');
+}
+
+function homeExploreRender() {
+  const grid = document.getElementById('home-explore-grid');
+  if (!grid) return;
+  const me = currentUser ? currentUser.email : null;
+  const all = projDBLoad().filter(p => p.visibility === 'public' || p.author === me);
+  let list = exploreFilterMode === 'all' ? all : all.filter(p => p.studio === exploreFilterMode);
+  list = list.slice(0, 6); // show max 6 on home
+  if (list.length === 0) {
+    grid.innerHTML = '<div class="explore-empty" style="padding:1.5rem">No public projects yet.<br>Publish yours from any studio!</div>';
+    return;
+  }
+  grid.innerHTML = list.map(p => projCardHTML(p)).join('');
+}
+
+function projCardHTML(p) {
+  const meta = STUDIO_META[p.studio] || STUDIO_META.tb;
+  const authorInitials = (p.authorName||'?').split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+  const timeAgo = friendsTimeAgo(p.createdAt);
+  const likeCount = (p.likes||[]).length;
+  const commentCount = (p.comments||[]).length;
+  const tagsHTML = (p.tags||[]).slice(0,3).map(t => `<span class="proj-card-tag">${escapeHtml(t)}</span>`).join('');
+  const isPrivate = p.visibility === 'private';
+  const thumbHTML = p.thumbUrl
+    ? `<img src="${p.thumbUrl}" alt="thumb" style="width:100%;height:100%;object-fit:cover">`
+    : `<div class="proj-card-thumb-placeholder"><i class="ti ${meta.icon}" aria-hidden="true"></i></div>`;
+
+  return `<div class="proj-card" onclick="openProjectView('${p.id}')">
+    <div class="proj-card-thumb">
+      ${thumbHTML}
+      <div class="proj-card-thumb-overlay"></div>
+      <div class="proj-card-studio-badge" style="color:${meta.color};border-color:${meta.borderColor};background:rgba(0,0,0,.5)">${meta.label}</div>
+      ${isPrivate ? '<div class="proj-card-vis-badge" style="background:rgba(0,0,0,.6);color:rgba(200,200,220,.5);border:.5px solid rgba(200,200,220,.2)"><i class="ti ti-lock" aria-hidden="true"></i> Private</div>' : ''}
+    </div>
+    <div class="proj-card-body">
+      <div class="proj-card-title">${escapeHtml(p.name)}</div>
+      ${p.desc ? `<div class="proj-card-desc">${escapeHtml(p.desc)}</div>` : ''}
+      ${tagsHTML ? `<div class="proj-card-tags">${tagsHTML}</div>` : ''}
+      <div class="proj-card-meta">
+        <div class="proj-card-av">${authorInitials}</div>
+        <span class="proj-card-author">${escapeHtml(p.authorName||p.author)}</span>
+        <div class="proj-card-stats">
+          <span class="proj-card-stat"><i class="ti ti-heart" aria-hidden="true"></i> ${likeCount}</span>
+          <span class="proj-card-stat"><i class="ti ti-message" aria-hidden="true"></i> ${commentCount}</span>
+        </div>
+        <span style="font-family:var(--mono);font-size:8px;color:rgba(200,200,220,.22);margin-left:.25rem">${timeAgo}</span>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ── Project Detail View ──
+function openProjectView(id, backTo) {
+  const all = projDBLoad();
+  const p = all.find(proj => proj.id === id);
+  if (!p) { showToast('Project not found'); return; }
+  pvCurrentProject = p;
+  // Track view
+  p.views = (p.views || 0) + 1;
+  projDBSave(all);
+  // Back button
+  const backBtn = document.getElementById('pv-back-btn');
+  if (backBtn) backBtn.onclick = () => go(backTo || 's-explore');
+  pvRender(p);
+  go('s-proj-view');
+}
+
+function pvRender(p) {
+  const meta = STUDIO_META[p.studio] || STUDIO_META.tb;
+  const me   = currentUser ? currentUser.email : null;
+  const isOwner = me === p.author;
+  const hasLiked = me && (p.likes||[]).includes(me);
+  const authorInitials = (p.authorName||'?').split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+
+  // Hero
+  const heroImg = document.getElementById('pv-hero-img');
+  const heroPlaceholder = document.getElementById('pv-hero-placeholder');
+  if (p.thumbUrl) {
+    heroImg.src = p.thumbUrl; heroImg.style.display='block';
+    if (heroPlaceholder) heroPlaceholder.style.display='none';
+  } else {
+    if (heroImg) heroImg.style.display='none';
+    if (heroPlaceholder) { heroPlaceholder.style.display='flex'; heroPlaceholder.innerHTML=`<i class="ti ${meta.icon}" aria-hidden="true"></i>`; }
+  }
+  const badge = document.getElementById('pv-studio-badge');
+  if (badge) { badge.textContent=meta.label; badge.style.color=meta.color; badge.style.borderColor=meta.borderColor; badge.style.background='rgba(0,0,0,.5)'; }
+
+  document.getElementById('pv-title').textContent = p.name;
+  document.getElementById('pv-author-av').textContent = authorInitials;
+  document.getElementById('pv-author-name').textContent = p.authorName || p.author;
+  document.getElementById('pv-date').textContent = new Date(p.createdAt).toLocaleDateString();
+
+  // Tags
+  document.getElementById('pv-tags').innerHTML = (p.tags||[]).map(t=>`<span class="pv-tag">${escapeHtml(t)}</span>`).join('');
+
+  // Description
+  document.getElementById('pv-desc').textContent = p.desc || 'No description provided.';
+
+  // Actions
+  const actions = document.getElementById('pv-actions');
+  if (actions) {
+    let btns = '';
+    if (isOwner) btns += `<button class="pv-btn outline" onclick="openUploadModal('${p.studio}')"><i class="ti ti-edit" aria-hidden="true"></i> Edit & Republish</button>`;
+    btns += `<button class="pv-btn outline" onclick="pvShare()"><i class="ti ti-share" aria-hidden="true"></i> Share</button>`;
+    if (!isOwner && me) btns += `<button class="pv-btn outline" onclick="pvFollowAuthor('${p.author}')"><i class="ti ti-user-plus" aria-hidden="true"></i> Add Friend</button>`;
+    actions.innerHTML = btns;
+  }
+
+  // Info rows
+  const infoRows = document.getElementById('pv-info-rows');
+  if (infoRows) {
+    infoRows.innerHTML = `
+      <div class="pv-info-row"><span class="pv-info-key">Studio</span><span class="pv-info-val">${meta.label}</span></div>
+      <div class="pv-info-row"><span class="pv-info-key">Visibility</span><span class="pv-info-val">${p.visibility==='public'?'🌍 Public':'🔒 Private'}</span></div>
+      <div class="pv-info-row"><span class="pv-info-key">License</span><span class="pv-info-val">${p.license||'All rights reserved'}</span></div>
+      <div class="pv-info-row"><span class="pv-info-key">Published</span><span class="pv-info-val">${new Date(p.createdAt).toLocaleDateString()}</span></div>
+      <div class="pv-info-row"><span class="pv-info-key">Views</span><span class="pv-info-val">${p.views||1}</span></div>
+      <div class="pv-info-row"><span class="pv-info-key">Comments</span><span class="pv-info-val">${(p.comments||[]).length}</span></div>
+    `;
+  }
+
+  // Like button
+  const likeBtn = document.getElementById('pv-like-btn');
+  const likeCount = document.getElementById('pv-like-count');
+  if (likeBtn) likeBtn.classList.toggle('liked', hasLiked);
+  if (likeCount) likeCount.textContent = (p.likes||[]).length;
+
+  // Owner controls
+  const adminCard = document.getElementById('pv-admin-card');
+  if (adminCard) adminCard.style.display = isOwner ? 'block' : 'none';
+  const visLbl = document.getElementById('pv-vis-btn-lbl');
+  if (visLbl) visLbl.textContent = p.visibility==='public' ? 'Make private' : 'Make public';
+
+  // Collaborators
+  const collabCard = document.getElementById('pv-collab-card');
+  const collabEl   = document.getElementById('pv-collabs');
+  if (p.collabs && p.collabs.length > 0) {
+    if (collabCard) collabCard.style.display='block';
+    if (collabEl) collabEl.innerHTML = p.collabs.map(c=>`<div style="font-family:var(--mono);font-size:11px;color:rgba(200,200,220,.5);padding:.25rem 0">${escapeHtml(c)}</div>`).join('');
+  } else {
+    if (collabCard) collabCard.style.display='none';
+  }
+
+  // Comments
+  pvRenderComments(p);
+
+  // Hide comment input if not logged in
+  const cinpRow = document.getElementById('pv-comment-inp-row');
+  if (cinpRow) cinpRow.style.display = me ? 'flex' : 'none';
+}
+
+function pvRenderComments(p) {
+  const list = document.getElementById('pv-comments-list');
+  if (!list) return;
+  const comments = p.comments || [];
+  if (comments.length === 0) {
+    list.innerHTML = '<div style="font-family:var(--mono);font-size:11px;color:rgba(200,200,220,.25);padding:.5rem 0 1rem">No comments yet — be the first!</div>';
+    return;
+  }
+  list.innerHTML = comments.map(cm => {
+    const initials = (cm.authorName||cm.author||'?').split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+    return `<div class="pv-comment">
+      <div class="pv-comment-av">${initials}</div>
+      <div class="pv-comment-body">
+        <div class="pv-comment-header">
+          <span class="pv-comment-name">${escapeHtml(cm.authorName||cm.author)}</span>
+          <span class="pv-comment-time">${friendsTimeAgo(cm.ts)}</span>
+        </div>
+        <div class="pv-comment-text">${escapeHtml(cm.text)}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function pvSubmitComment() {
+  if (!currentUser) { requireAuth(pvSubmitComment); return; }
+  const inp = document.getElementById('pv-comment-inp');
+  const text = (inp ? inp.value : '').trim();
+  if (!text || !pvCurrentProject) return;
+  const all = projDBLoad();
+  const p = all.find(proj => proj.id === pvCurrentProject.id);
+  if (!p) return;
+  if (!p.comments) p.comments = [];
+  p.comments.push({ author: currentUser.email, authorName: currentUser.name||currentUser.email.split('@')[0], text, ts: Date.now() });
+  projDBSave(all);
+  pvCurrentProject = p;
+  pvRenderComments(p);
+  if (inp) inp.value = '';
+  // Update comment count in info
+  const infoRows = document.getElementById('pv-info-rows');
+  if (infoRows) {
+    const rows = infoRows.querySelectorAll('.pv-info-row');
+    rows.forEach(r => { if (r.querySelector('.pv-info-key') && r.querySelector('.pv-info-key').textContent==='Comments') r.querySelector('.pv-info-val').textContent = p.comments.length; });
+  }
+}
+
+function pvToggleLike() {
+  if (!currentUser) { requireAuth(pvToggleLike); return; }
+  const me = currentUser.email;
+  const all = projDBLoad();
+  const p = all.find(proj => proj.id === pvCurrentProject.id);
+  if (!p) return;
+  if (!p.likes) p.likes = [];
+  const idx = p.likes.indexOf(me);
+  if (idx === -1) p.likes.push(me);
+  else p.likes.splice(idx, 1);
+  projDBSave(all);
+  pvCurrentProject = p;
+  const liked = p.likes.includes(me);
+  const likeBtn = document.getElementById('pv-like-btn');
+  const likeCount = document.getElementById('pv-like-count');
+  if (likeBtn) likeBtn.classList.toggle('liked', liked);
+  if (likeCount) likeCount.textContent = p.likes.length;
+  showToast(liked ? '❤️ Liked!' : 'Like removed');
+}
+
+function pvDeleteProject() {
+  if (!pvCurrentProject) return;
+  if (!confirm('Delete "' + pvCurrentProject.name + '"? This cannot be undone.')) return;
+  const all = projDBLoad().filter(p => p.id !== pvCurrentProject.id);
+  projDBSave(all);
+  pvCurrentProject = null;
+  showToast('Project deleted');
+  go('s-explore');
+  exploreRender();
+  homeExploreRender();
+}
+
+function pvToggleVisibility() {
+  if (!pvCurrentProject) return;
+  const all = projDBLoad();
+  const p = all.find(proj => proj.id === pvCurrentProject.id);
+  if (!p) return;
+  p.visibility = p.visibility === 'public' ? 'private' : 'public';
+  p.updatedAt = Date.now();
+  projDBSave(all);
+  pvCurrentProject = p;
+  const visLbl = document.getElementById('pv-vis-btn-lbl');
+  if (visLbl) visLbl.textContent = p.visibility==='public' ? 'Make private' : 'Make public';
+  showToast('Visibility set to ' + p.visibility);
+}
+
+function pvShare() {
+  if (!pvCurrentProject) return;
+  const link = 'ordeck.app/p/' + pvCurrentProject.id;
+  navigator.clipboard.writeText(link).then(() => showToast('Link copied!')).catch(() => showToast('Link: ' + link));
+}
+
+function pvFollowAuthor(email) {
+  if (!currentUser) { requireAuth(() => pvFollowAuthor(email)); return; }
+  friendsSendRequest(email);
+}
+
+// ── Init explore on home and explore screen ──
+document.addEventListener('DOMContentLoaded', function() {
+  homeExploreRender();
+  const exploreScreen = document.getElementById('s-explore');
+  if (exploreScreen) {
+    const obs = new MutationObserver(muts => {
+      muts.forEach(m => { if (m.target.classList.contains('active')) exploreRender(); });
+    });
+    obs.observe(exploreScreen, { attributes:true, attributeFilter:['class'] });
+  }
+  // Also refresh home explore when home screen is active
+  const homeScreen = document.getElementById('s-home');
+  if (homeScreen) {
+    const obs2 = new MutationObserver(muts => {
+      muts.forEach(m => { if (m.target.classList.contains('active')) homeExploreRender(); });
+    });
+    obs2.observe(homeScreen, { attributes:true, attributeFilter:['class'] });
+  }
+});

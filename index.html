@@ -85,6 +85,7 @@
   <div class="app-nav">
     <div class="nav-logo" onclick="go('s-home')"><span class="logo-I-wrap">I</span>OR<b>D</b>ECK</div>
     <div class="nav-right">
+      <button class="nbtn" onclick="go('s-explore')" style="border-color:rgba(34,211,238,.22);color:rgba(34,211,238,.55)"><i class="ti ti-compass" aria-hidden="true"></i> Explore</button>
       <button class="nbtn" id="home-upgrade-btn" style="border-color:rgba(139,92,246,.28);color:rgba(139,92,246,.65)" onclick="go('s-payment')">Upgrade ↗</button>
       <button class="friends-nav-btn" onclick="friendsOpen()" title="Friends" id="friends-nav-btn"><i class="ti ti-users" aria-hidden="true"></i><span class="friends-notif-dot" id="friends-notif-dot"></span></button>
       <div class="nav-av" onclick="go('s-settings')" id="home-nav-av">ZK</div>
@@ -157,6 +158,23 @@
       <button class="card-btn" style="border-color:rgba(52,211,153,.28);color:#34d399" onclick="event.stopPropagation();openSetup('ds')">Open Dev Studio ↗</button>
     </div>
   </div>
+
+  <!-- EXPLORE / COMMUNITY -->
+  <div class="explore-section" id="home-explore-section">
+    <div class="explore-hd">
+      <span class="explore-title">Community Projects</span>
+      <div class="explore-filters">
+        <button class="explore-filter sel" onclick="exploreFilter(this,'all')">All</button>
+        <button class="explore-filter" onclick="exploreFilter(this,'tb')"><i class="ti ti-music" aria-hidden="true"></i> Beats</button>
+        <button class="explore-filter" onclick="exploreFilter(this,'vs')"><i class="ti ti-video" aria-hidden="true"></i> Videos</button>
+        <button class="explore-filter" onclick="exploreFilter(this,'ds')"><i class="ti ti-code" aria-hidden="true"></i> Games</button>
+      </div>
+    </div>
+    <div class="explore-grid" id="home-explore-grid">
+      <div class="explore-empty">Loading community projects...</div>
+    </div>
+    <button class="explore-load-more" onclick="go('s-explore')">Browse all projects in Explore →</button>
+  </div>
   <div class="hstats">
     <div class="hstat"><div class="hstat-n">3<b>+</b></div><div class="hstat-l">Studios</div></div>
     <div class="hstat"><div class="hstat-n">1<b>×</b></div><div class="hstat-l">Workspace</div></div>
@@ -204,6 +222,7 @@
     <div class="sbtns">
       <button class="sbtn" style="border-color:rgba(192,132,252,.18);color:rgba(192,132,252,.5)" onclick="document.getElementById('tb-audioInput').click()">Import</button>
       <button class="sbtn" style="border-color:rgba(192,132,252,.18);color:rgba(192,132,252,.5)" onclick="touchProj('tb');showToast('Project saved')">Save</button>
+      <button class="sbtn" style="border-color:rgba(192,132,252,.28);color:#c084fc" onclick="openUploadModal('tb')"><i class="ti ti-cloud-upload" aria-hidden="true"></i> Publish</button>
       <button class="sbtn" id="tb-exportbtn" style="background:rgba(192,132,252,.12);border-color:#c084fc;color:#e9d5ff" onclick="tbExport()">Export</button>
       <button class="sbtn" style="border-color:rgba(192,132,252,.28);color:#c084fc" onclick="openInstruments()"><i class="ti ti-piano" aria-hidden="true"></i> Instruments</button>
       <button class="sbtn" style="border-color:rgba(192,132,252,.3);color:#c084fc" onclick="tbAiOpen(this)">AI+</button>
@@ -349,6 +368,7 @@
     <div class="sbtns">
       <button class="sbtn" style="border-color:rgba(34,211,238,.18);color:rgba(34,211,238,.5)" onclick="vsOpenFileMgr()">⊞ Files</button>
       <button class="sbtn" style="border-color:rgba(34,211,238,.18);color:rgba(34,211,238,.5)" onclick="touchProj('vs');showToast('Project saved')">Save</button>
+      <button class="sbtn" style="border-color:rgba(34,211,238,.28);color:#22d3ee" onclick="openUploadModal('vs')"><i class="ti ti-cloud-upload" aria-hidden="true"></i> Publish</button>
       <button class="sbtn" id="vs-exportbtn" style="background:rgba(34,211,238,.1);border-color:#22d3ee;color:#22d3ee" onclick="vsExport()">Render</button>
       <button class="sbtn" style="border-color:rgba(34,211,238,.28);color:#22d3ee" onclick="vsAiOpen(this)">AI+</button>
       <button class="enlarge-btn" onclick="enlargeVS()" title="Enlarge"><i class="ti ti-maximize" aria-hidden="true"></i> Enlarge</button>
@@ -482,6 +502,7 @@
     </div>
     <div class="sbtns">
       <button class="sbtn" style="border-color:rgba(52,211,153,.18);color:rgba(52,211,153,.5)" onclick="touchProj('ds');showToast('Project saved')">Save</button>
+      <button class="sbtn" style="border-color:rgba(52,211,153,.28);color:#34d399" onclick="openUploadModal('ds')"><i class="ti ti-cloud-upload" aria-hidden="true"></i> Publish</button>
       <select id="ds-lang-sel" onchange="dsSetLang(this.value)" style="font-family:var(--mono);font-size:10px;background:#1a1a1a;color:#34d399;border:.5px solid rgba(52,211,153,.28);padding:4px 8px;outline:none;cursor:pointer;letter-spacing:.05em">
         <option value="javascript">JavaScript</option>
         <option value="html">HTML</option>
@@ -903,6 +924,161 @@
 
 <!-- MESSAGE NOTIF TOAST -->
 <div class="msg-notif" id="msg-notif"></div>
+
+
+<!-- UPLOAD PROJECT MODAL -->
+<div class="upload-modal" id="upload-modal">
+  <div class="upload-box">
+    <div class="upload-hd">
+      <span class="upload-hd-title"><i class="ti ti-cloud-upload" aria-hidden="true"></i> Publish Project</span>
+      <button class="upload-close" onclick="closeUploadModal()">✕</button>
+    </div>
+    <div class="upload-body" id="upload-body">
+      <div class="upload-field">
+        <label class="upload-lbl">Project name *</label>
+        <input class="upload-inp" id="up-name" type="text" placeholder="Give your project a name..." maxlength="60">
+      </div>
+      <div class="upload-field">
+        <label class="upload-lbl">Description</label>
+        <textarea class="upload-textarea" id="up-desc" placeholder="Describe your project — what inspired it, how you made it, tools used..." maxlength="1000"></textarea>
+      </div>
+      <div class="upload-field">
+        <label class="upload-lbl">Studio</label>
+        <div style="font-family:var(--mono);font-size:11px;color:#c084fc;padding:.4rem;background:rgba(139,92,246,.07);border:.5px solid rgba(139,92,246,.18)" id="up-studio-display">—</div>
+      </div>
+      <div class="upload-field">
+        <label class="upload-lbl">Genre / Tags</label>
+        <div class="upload-tag-row" id="up-tags-row"></div>
+      </div>
+      <div class="upload-field">
+        <label class="upload-lbl">Visibility</label>
+        <div class="upload-vis-row">
+          <div class="upload-vis-opt sel" id="up-vis-public" onclick="upSetVis('public')">
+            <i class="ti ti-world" aria-hidden="true"></i>
+            <div>
+              <div style="font-size:13px;font-weight:500;color:#e2e2f0">Public</div>
+              <div style="font-size:11px;color:rgba(200,200,220,.4)">Anyone can see it</div>
+            </div>
+          </div>
+          <div class="upload-vis-opt" id="up-vis-private" onclick="upSetVis('private')">
+            <i class="ti ti-lock" aria-hidden="true"></i>
+            <div>
+              <div style="font-size:13px;font-weight:500;color:#e2e2f0">Private</div>
+              <div style="font-size:11px;color:rgba(200,200,220,.4)">Only you can see it</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="upload-field">
+        <label class="upload-lbl">Thumbnail (optional)</label>
+        <div class="upload-thumb-zone" onclick="upPickThumb()" id="up-thumb-zone">
+          <i class="ti ti-photo-plus" aria-hidden="true"></i>
+          <span>Click to upload a thumbnail image</span>
+        </div>
+        <img class="upload-thumb-preview" id="up-thumb-preview" alt="Thumbnail preview">
+      </div>
+      <div class="upload-field">
+        <label class="upload-lbl">Collaborators (optional)</label>
+        <input class="upload-inp" id="up-collab" type="text" placeholder="email1@example.com, email2@example.com">
+      </div>
+      <div class="upload-field">
+        <label class="upload-lbl">License</label>
+        <select class="upload-inp" id="up-license" style="cursor:pointer">
+          <option value="all-rights">All rights reserved</option>
+          <option value="cc-by">Creative Commons (CC BY)</option>
+          <option value="cc-by-sa">CC BY-SA</option>
+          <option value="cc0">CC0 — Public domain</option>
+        </select>
+      </div>
+    </div>
+    <div class="upload-footer">
+      <button class="upload-cancel" onclick="closeUploadModal()">Cancel</button>
+      <button class="upload-submit" onclick="submitUpload()"><i class="ti ti-cloud-upload" aria-hidden="true"></i> Publish Project</button>
+    </div>
+  </div>
+</div>
+
+<!-- EXPLORE SCREEN -->
+<div class="screen z1" id="s-explore" style="background:var(--bg);flex-direction:column">
+  <div class="app-nav" style="border-color:rgba(139,92,246,.14)">
+    <div class="nav-logo" onclick="go('s-home')"><span class="logo-I-wrap">I</span>OR<b>D</b>ECK</div>
+    <div style="font-family:var(--mono);font-size:13px;color:rgba(200,200,220,.5);font-weight:500"><i class="ti ti-compass" aria-hidden="true"></i> Explore</div>
+    <div class="nav-right">
+      <input style="background:#030310;border:.5px solid rgba(139,92,246,.2);color:#e2e2f0;font-family:var(--mono);font-size:11px;padding:5px 10px;outline:none;width:200px" id="explore-search" placeholder="Search projects..." oninput="exploreRender()">
+      <button class="back-btn" onclick="go('s-home')">← Home</button>
+    </div>
+  </div>
+  <div style="padding:.6rem 1.5rem;border-bottom:.5px solid rgba(139,92,246,.1);display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;flex-shrink:0">
+    <button class="explore-filter sel" id="ef-all" onclick="exploreFilterFull(this,'all')">All</button>
+    <button class="explore-filter" id="ef-tb" onclick="exploreFilterFull(this,'tb')"><i class="ti ti-music" aria-hidden="true"></i> Beats</button>
+    <button class="explore-filter" id="ef-vs" onclick="exploreFilterFull(this,'vs')"><i class="ti ti-video" aria-hidden="true"></i> Videos</button>
+    <button class="explore-filter" id="ef-ds" onclick="exploreFilterFull(this,'ds')"><i class="ti ti-code" aria-hidden="true"></i> Games</button>
+    <div style="width:.5px;height:16px;background:rgba(139,92,246,.12);margin:0 .2rem"></div>
+    <button class="explore-filter" id="ef-recent" onclick="exploreSort('recent',this)">Recent</button>
+    <button class="explore-filter" id="ef-likes" onclick="exploreSort('likes',this)">Most Liked</button>
+    <button class="explore-filter" id="ef-mine" onclick="exploreSort('mine',this)">My Projects</button>
+    <div style="margin-left:auto;font-family:var(--mono);font-size:10px;color:rgba(200,200,220,.28)" id="explore-count"></div>
+  </div>
+  <div style="flex:1;overflow-y:auto;padding:1.25rem 1.5rem">
+    <div class="explore-grid" id="explore-full-grid"></div>
+  </div>
+</div>
+
+<!-- PROJECT DETAIL SCREEN -->
+<div class="screen z1" id="s-proj-view">
+  <div class="app-nav" style="border-color:rgba(139,92,246,.14)">
+    <div class="nav-logo" onclick="go('s-home')"><span class="logo-I-wrap">I</span>OR<b>D</b>ECK</div>
+    <div class="nav-right">
+      <button class="back-btn" id="pv-back-btn" onclick="go('s-explore')">← Explore</button>
+    </div>
+  </div>
+  <div class="pv-hero" id="pv-hero">
+    <div class="pv-hero-placeholder" id="pv-hero-placeholder"><i class="ti ti-music" aria-hidden="true"></i></div>
+    <img class="pv-hero-bg" id="pv-hero-img" src="" alt="" style="display:none">
+    <div class="pv-hero-overlay"></div>
+    <div class="pv-hero-content">
+      <div class="pv-studio-badge" id="pv-studio-badge"></div>
+      <div class="pv-title" id="pv-title">Project Title</div>
+      <div class="pv-author-row">
+        <div class="pv-author-av" id="pv-author-av">?</div>
+        <span id="pv-author-name">Unknown</span>
+        <span style="color:rgba(200,200,220,.2)">·</span>
+        <span id="pv-date"></span>
+      </div>
+    </div>
+  </div>
+  <div class="pv-body" id="pv-body">
+    <div class="pv-grid" id="pv-grid">
+      <div class="pv-main">
+        <div class="pv-actions" id="pv-actions"></div>
+        <div class="pv-tags" id="pv-tags"></div>
+        <div class="pv-desc" id="pv-desc"></div>
+        <div class="pv-comments-title">Comments</div>
+        <div id="pv-comments-list"></div>
+        <div class="pv-comment-inp-row" id="pv-comment-inp-row">
+          <input class="pv-comment-inp" id="pv-comment-inp" placeholder="Leave a comment..." onkeydown="if(event.key==='Enter')pvSubmitComment()">
+          <button class="pv-comment-send" onclick="pvSubmitComment()">Post</button>
+        </div>
+      </div>
+      <div class="pv-sidebar">
+        <div class="pv-info-card">
+          <div class="pv-info-title">Project Info</div>
+          <div id="pv-info-rows"></div>
+          <button class="pv-like-btn" id="pv-like-btn" onclick="pvToggleLike()"><i class="ti ti-heart" aria-hidden="true"></i> <span id="pv-like-count">0</span> Likes</button>
+        </div>
+        <div class="pv-info-card" id="pv-admin-card" style="display:none">
+          <div class="pv-info-title">Owner Controls</div>
+          <button class="pv-btn danger" style="width:100%;justify-content:center;margin-top:.25rem" onclick="pvDeleteProject()"><i class="ti ti-trash" aria-hidden="true"></i> Delete project</button>
+          <button class="pv-btn outline" style="width:100%;justify-content:center;margin-top:.35rem" onclick="pvToggleVisibility()"><i class="ti ti-eye" aria-hidden="true"></i> <span id="pv-vis-btn-lbl">Toggle visibility</span></button>
+        </div>
+        <div class="pv-info-card" id="pv-collab-card" style="display:none">
+          <div class="pv-info-title">Collaborators</div>
+          <div id="pv-collabs"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 
 </body>
 </html>
