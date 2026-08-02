@@ -3849,3 +3849,514 @@ window.applyPrototypePlus = function() {
   const sec = document.getElementById('premium-bg-section');
   if (sec) sec.style.display = 'block';
 };
+
+// ═══════════════════════════════════════════════════════
+// FRIEND SYSTEM
+// Stored in the shared localStorage DB:
+// db[email].friends   = { email: { since, status } }
+// db[email].requests  = { from_email: { name, ts } }   (incoming)
+// db[email].sent      = { to_email: { name, ts } }     (outgoing)
+// db[email].messages  = { thread_id: [{ from, text, ts }] }
+// thread_id = sorted([myEmail, friendEmail]).join('__')
+// ═══════════════════════════════════════════════════════
+
+let fpCurrentTab = 'friends';
+let fpMsgThread  = null;   // email of open convo
+let fpMsgPollIv  = null;   // polling interval for new messages
+let fpUnreadMsgs = {};     // { email: count }
+let fpPanelOpen  = false;
+
+// ── Helpers ──
+function friendsGetMe() { return currentUser ? currentUser.email : null; }
+function threadId(a, b) { return [a, b].sort().join('__'); }
+function friendsGetDB() { return dbLoad(); }
+function friendsSaveDB(db) { dbSave(db); }
+
+function friendsEnsureStructure(db, email) {
+  if (!db[email]) return;
+  if (!db[email].friends)  db[email].friends  = {};
+  if (!db[email].requests) db[email].requests = {};
+  if (!db[email].sent)     db[email].sent     = {};
+  if (!db[email].messages) db[email].messages = {};
+}
+
+// ── Open / Close panel ──
+function friendsOpen() {
+  if (!currentUser) { requireAuth(friendsOpen); return; }
+  document.getElementById('friends-panel').classList.add('open');
+  fpPanelOpen = true;
+  fpRender(fpCurrentTab);
+  // Start polling for new messages/requests
+  if (!fpMsgPollIv) fpMsgPollIv = setInterval(fpPoll, 4000);
+}
+function friendsClose() {
+  document.getElementById('friends-panel').classList.remove('open');
+  fpPanelOpen = false;
+  fpMsgThread = null;
+}
+// Close when clicking outside panel
+document.addEventListener('click', function(e) {
+  const panel = document.getElementById('friends-panel');
+  const btn   = document.getElementById('friends-nav-btn');
+  if (fpPanelOpen && panel && !panel.contains(e.target) && btn && !btn.contains(e.target)) {
+    friendsClose();
+  }
+});
+
+// ── Tab switching ──
+function fpTab(el, tab) {
+  fpCurrentTab = tab;
+  fpMsgThread  = null;
+  document.querySelectorAll('.fp-tab').forEach(t => t.classList.remove('sel'));
+  el.classList.add('sel');
+  fpRender(tab);
+}
+
+// ── Poll for updates ──
+function fpPoll() {
+  if (!currentUser) return;
+  const db = friendsGetDB();
+  const me = friendsGetMe();
+  if (!db[me]) return;
+  friendsEnsureStructure(db, me);
+
+  // Count pending requests
+  const reqCount = Object.keys(db[me].requests || {}).length;
+  const reqBadge = document.getElementById('fp-req-badge');
+  if (reqBadge) { reqBadge.textContent = reqCount || ''; reqBadge.classList.toggle('show', reqCount > 0); }
+  const setReqBadge = document.getElementById('set-friends-badge');
+  if (setReqBadge) { setReqBadge.textContent = reqCount || ''; setReqBadge.style.display = reqCount > 0 ? 'flex' : 'none'; }
+
+  // Count unread messages
+  let totalUnread = 0;
+  const msgs = db[me].messages || {};
+  const friends = db[me].friends || {};
+  Object.keys(friends).forEach(fEmail => {
+    const tid = threadId(me, fEmail);
+    const thread = msgs[tid] || [];
+    const lastRead = fpUnreadMsgs['_read_' + fEmail] || 0;
+    const unread = thread.filter(m => m.from !== me && m.ts > lastRead).length;
+    if (unread > 0) { fpUnreadMsgs[fEmail] = unread; totalUnread += unread; }
+  });
+  const msgBadge = document.getElementById('fp-msg-badge');
+  if (msgBadge) { msgBadge.textContent = totalUnread || ''; msgBadge.classList.toggle('show', totalUnread > 0); }
+
+  // Notification dot on nav button
+  const notifDot = document.getElementById('friends-notif-dot');
+  if (notifDot) notifDot.classList.toggle('show', reqCount > 0 || totalUnread > 0);
+
+  // Re-render message thread if open
+  if (fpMsgThread && fpCurrentTab === 'messages') fpRenderMsgThread(fpMsgThread);
+  // Show toast for new messages if panel is closed
+  if (!fpPanelOpen && totalUnread > 0) {
+    const fName = Object.keys(fpUnreadMsgs).find(k => !k.startsWith('_') && fpUnreadMsgs[k] > 0);
+    if (fName) showMsgNotif(fName + ' sent you a message');
+  }
+}
+
+// ── Main render ──
+function fpRender(tab) {
+  const body = document.getElementById('fp-body');
+  if (!body || !currentUser) return;
+  const me = friendsGetMe();
+  const db = friendsGetDB();
+  friendsEnsureStructure(db, me);
+  const user = db[me];
+
+  if (tab === 'find') {
+    body.innerHTML = `
+      <div class="friend-section-lbl">Search by email</div>
+      <div class="fp-search-row">
+        <input class="fp-search-inp" id="fp-search-inp" placeholder="friend@email.com" type="email">
+        <button class="fp-search-btn" onclick="friendsSearch(document.getElementById('fp-search-inp').value,'fp-search-res')">Search</button>
+      </div>
+      <div id="fp-search-res"></div>
+      <div class="fp-empty" style="margin-top:.5rem">Enter an email address to find someone on ORDECK.</div>`;
+    const inp = document.getElementById('fp-search-inp');
+    if (inp) inp.addEventListener('keydown', e => { if (e.key === 'Enter') friendsSearch(inp.value, 'fp-search-res'); });
+    return;
+  }
+
+  if (tab === 'requests') {
+    const reqs = user.requests || {};
+    const sent = user.sent || {};
+    let html = '';
+    const incomingKeys = Object.keys(reqs);
+    if (incomingKeys.length > 0) {
+      html += '<div class="friend-section-lbl">Incoming requests</div>';
+      incomingKeys.forEach(email => {
+        const r = reqs[email];
+        const initials = (r.name||email).split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+        html += friendCardHTML({ email, name: r.name||email.split('@')[0], initials, online: false }, 'request');
+      });
+    }
+    const sentKeys = Object.keys(sent);
+    if (sentKeys.length > 0) {
+      html += '<div class="friend-section-lbl" style="margin-top:.65rem">Sent requests</div>';
+      sentKeys.forEach(email => {
+        const r = sent[email];
+        const initials = (r.name||email).split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+        html += friendCardHTML({ email, name: r.name||email.split('@')[0], initials, online: false }, 'sent');
+      });
+    }
+    if (!incomingKeys.length && !sentKeys.length) {
+      html = '<div class="fp-empty">No pending friend requests.<br>Use the Find tab to add friends.</div>';
+    }
+    body.innerHTML = html;
+    return;
+  }
+
+  if (tab === 'messages') {
+    if (fpMsgThread) { fpRenderMsgThread(fpMsgThread); return; }
+    const friends = user.friends || {};
+    const msgs = user.messages || {};
+    const fKeys = Object.keys(friends);
+    if (fKeys.length === 0) {
+      body.innerHTML = '<div class="fp-empty">Add friends first to start messaging.</div>';
+      return;
+    }
+    // List all conversations sorted by latest message
+    const convos = fKeys.map(fEmail => {
+      const tid = threadId(me, fEmail);
+      const thread = msgs[tid] || [];
+      const last = thread[thread.length - 1];
+      const fUser = db[fEmail];
+      const name = (fUser && fUser.name) || fEmail.split('@')[0];
+      const initials = name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+      const unread = (fpUnreadMsgs[fEmail] || 0);
+      return { fEmail, name, initials, last, unread, ts: last ? last.ts : 0 };
+    }).sort((a,b) => b.ts - a.ts);
+
+    let html = '<div class="friend-section-lbl">Conversations</div>';
+    convos.forEach(cv => {
+      const preview = cv.last ? (cv.last.from === me ? 'You: ' : '') + cv.last.text.slice(0, 38) + (cv.last.text.length > 38 ? '…' : '') : 'No messages yet';
+      const timeStr = cv.last ? friendsTimeAgo(cv.last.ts) : '';
+      html += `<div class="friend-card" onclick="fpOpenThread('${cv.fEmail}')" style="cursor:pointer">
+        <div class="friend-av">${cv.initials}<span class="friend-online-dot online"></span></div>
+        <div class="friend-info">
+          <div class="friend-name">${escapeHtml(cv.name)}</div>
+          <div class="friend-meta">${escapeHtml(preview)}</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex-shrink:0">
+          <span style="font-family:var(--mono);font-size:9px;color:rgba(200,200,220,.3)">${timeStr}</span>
+          ${cv.unread > 0 ? `<span style="min-width:16px;height:16px;border-radius:8px;background:#f87171;font-family:var(--mono);font-size:8px;color:#fff;display:flex;align-items:center;justify-content:center;padding:0 3px">${cv.unread}</span>` : ''}
+        </div>
+      </div>`;
+    });
+    body.innerHTML = html;
+    return;
+  }
+
+  // Default: friends list
+  const friends = user.friends || {};
+  const fKeys = Object.keys(friends);
+  if (fKeys.length === 0) {
+    body.innerHTML = '<div class="fp-empty">You have no friends yet.<br>Use the <b style="color:#c084fc">Find</b> tab to search for people.</div>';
+    return;
+  }
+  let html = `<div class="friend-section-lbl">${fKeys.length} friend${fKeys.length !== 1 ? 's' : ''}</div>`;
+  fKeys.forEach(fEmail => {
+    const fUser = db[fEmail];
+    const name = (fUser && fUser.name) || fEmail.split('@')[0];
+    const initials = name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+    const plan = fUser ? fUser.plan : 'standard';
+    html += friendCardHTML({ email: fEmail, name, initials, online: false, plan }, 'friend');
+  });
+  body.innerHTML = html;
+}
+
+function friendCardHTML(f, type) {
+  const planBadge = f.plan === 'prototype-plus' ? ' <span style="font-family:var(--mono);font-size:8px;color:#c084fc;border:.5px solid rgba(192,132,252,.3);padding:1px 4px">P+</span>' : '';
+  let actions = '';
+  if (type === 'friend') {
+    actions = `<button class="fa-btn msg" onclick="fpOpenThread('${f.email}');fpTab(document.getElementById('fptab-messages'),'messages')">💬</button>
+               <button class="fa-btn remove" onclick="friendsRemove('${f.email}')">✕</button>`;
+  } else if (type === 'request') {
+    actions = `<button class="fa-btn accept" onclick="friendsAccept('${f.email}')">Accept</button>
+               <button class="fa-btn reject" onclick="friendsDecline('${f.email}')">Decline</button>`;
+  } else if (type === 'sent') {
+    actions = `<button class="fa-btn remove" onclick="friendsCancelRequest('${f.email}')" title="Cancel request">Cancel</button>`;
+  } else if (type === 'search') {
+    actions = `<button class="fa-btn add" onclick="friendsSendRequest('${f.email}')"><i class="ti ti-user-plus" aria-hidden="true"></i> Add</button>`;
+  } else if (type === 'already') {
+    actions = `<span style="font-family:var(--mono);font-size:9px;color:rgba(52,211,153,.5)">✓ Friend</span>`;
+  } else if (type === 'pending') {
+    actions = `<span style="font-family:var(--mono);font-size:9px;color:rgba(251,146,60,.5)">Pending</span>`;
+  }
+  return `<div class="friend-card" id="fc-${f.email.replace('@','_').replace('.','_')}">
+    <div class="friend-av">${f.initials}<span class="friend-online-dot"></span></div>
+    <div class="friend-info">
+      <div class="friend-name">${escapeHtml(f.name)}${planBadge}</div>
+      <div class="friend-meta">${escapeHtml(f.email)}</div>
+    </div>
+    <div class="friend-actions">${actions}</div>
+  </div>`;
+}
+
+// ── Search ──
+function friendsSearch(email, resultContainerId) {
+  const me = friendsGetMe(); if (!me) return;
+  email = (email || '').trim().toLowerCase();
+  const container = document.getElementById(resultContainerId);
+  if (!container) return;
+  if (!email) { container.innerHTML = '<div class="fp-empty">Enter an email to search.</div>'; return; }
+  if (email === me) { container.innerHTML = '<div class="fp-empty">That\'s you!</div>'; return; }
+  const db = friendsGetDB();
+  const found = db[email];
+  if (!found) { container.innerHTML = '<div class="fp-empty">No ORDECK account found for that email.</div>'; return; }
+  friendsEnsureStructure(db, me);
+  const myUser = db[me];
+  const isFriend  = myUser.friends[email];
+  const isPending = myUser.sent[email];
+  const isIncoming = myUser.requests[email];
+  const name = found.name || email.split('@')[0];
+  const initials = name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+  const type = isFriend ? 'already' : isIncoming ? 'request' : isPending ? 'pending' : 'search';
+  container.innerHTML = friendCardHTML({ email, name, initials, plan: found.plan }, type);
+}
+
+// ── Send request ──
+function friendsSendRequest(toEmail) {
+  const me = friendsGetMe(); if (!me) return;
+  const db = friendsGetDB();
+  friendsEnsureStructure(db, me);
+  friendsEnsureStructure(db, toEmail);
+  const myName = currentUser.name || me.split('@')[0];
+  // Add to my sent
+  db[me].sent[toEmail] = { name: (db[toEmail].name || toEmail.split('@')[0]), ts: Date.now() };
+  // Add to their incoming requests
+  db[toEmail].requests[me] = { name: myName, ts: Date.now() };
+  friendsSaveDB(db);
+  showToast('Friend request sent to ' + (db[toEmail].name || toEmail.split('@')[0]) + '!');
+  fpRender(fpCurrentTab);
+  if (document.getElementById('set-friends-results')) friendsRefreshSettingsLists();
+}
+
+// ── Accept ──
+function friendsAccept(fromEmail) {
+  const me = friendsGetMe(); if (!me) return;
+  const db = friendsGetDB();
+  friendsEnsureStructure(db, me);
+  friendsEnsureStructure(db, fromEmail);
+  const now = Date.now();
+  // Add to both friends lists
+  db[me].friends[fromEmail] = { since: now };
+  db[fromEmail].friends[me] = { since: now };
+  // Remove from requests/sent
+  delete db[me].requests[fromEmail];
+  delete db[fromEmail].sent[me];
+  friendsSaveDB(db);
+  const name = db[fromEmail].name || fromEmail.split('@')[0];
+  showToast('You and ' + name + ' are now friends!');
+  fpRender('friends');
+  fpTab(document.getElementById('fptab-friends'), 'friends');
+  friendsRefreshSettingsLists();
+}
+
+// ── Decline ──
+function friendsDecline(fromEmail) {
+  const me = friendsGetMe(); if (!me) return;
+  const db = friendsGetDB();
+  friendsEnsureStructure(db, me);
+  friendsEnsureStructure(db, fromEmail);
+  delete db[me].requests[fromEmail];
+  delete db[fromEmail].sent[me];
+  friendsSaveDB(db);
+  showToast('Request declined');
+  fpRender(fpCurrentTab);
+  friendsRefreshSettingsLists();
+}
+
+// ── Cancel sent request ──
+function friendsCancelRequest(toEmail) {
+  const me = friendsGetMe(); if (!me) return;
+  const db = friendsGetDB();
+  friendsEnsureStructure(db, me);
+  friendsEnsureStructure(db, toEmail);
+  delete db[me].sent[toEmail];
+  delete db[toEmail].requests[me];
+  friendsSaveDB(db);
+  showToast('Request cancelled');
+  fpRender(fpCurrentTab);
+}
+
+// ── Remove friend ──
+function friendsRemove(fEmail) {
+  if (!confirm('Remove ' + fEmail + ' from your friends?')) return;
+  const me = friendsGetMe(); if (!me) return;
+  const db = friendsGetDB();
+  friendsEnsureStructure(db, me);
+  friendsEnsureStructure(db, fEmail);
+  delete db[me].friends[fEmail];
+  delete db[fEmail].friends[me];
+  friendsSaveDB(db);
+  showToast('Friend removed');
+  fpRender('friends');
+  friendsRefreshSettingsLists();
+}
+
+// ── Messaging ──
+function fpOpenThread(fEmail) {
+  fpMsgThread = fEmail;
+  fpCurrentTab = 'messages';
+  // Mark as read
+  fpUnreadMsgs['_read_' + fEmail] = Date.now();
+  fpUnreadMsgs[fEmail] = 0;
+  fpRenderMsgThread(fEmail);
+}
+
+function fpRenderMsgThread(fEmail) {
+  const body = document.getElementById('fp-body');
+  const me = friendsGetMe();
+  const db = friendsGetDB();
+  friendsEnsureStructure(db, me);
+  const tid = threadId(me, fEmail);
+  const thread = (db[me].messages[tid] || []);
+  const fUser = db[fEmail];
+  const fName = (fUser && fUser.name) || fEmail.split('@')[0];
+  const fInitials = fName.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+
+  let msgsHTML = '';
+  let lastDate = '';
+  thread.forEach(msg => {
+    const d = new Date(msg.ts);
+    const dateStr = d.toLocaleDateString();
+    if (dateStr !== lastDate) {
+      msgsHTML += `<div class="msg-date-sep">${dateStr}</div>`;
+      lastDate = dateStr;
+    }
+    const isMine = msg.from === me;
+    const timeStr = d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+    msgsHTML += `<div class="msg-bubble ${isMine ? 'mine' : 'theirs'}">
+      ${escapeHtml(msg.text)}
+      <div class="msg-time">${timeStr}</div>
+    </div>`;
+  });
+  if (!msgsHTML) msgsHTML = '<div class="fp-empty" style="margin-top:1rem">No messages yet. Say hello!</div>';
+
+  body.innerHTML = `<div class="msg-thread">
+    <div class="msg-thread-hd">
+      <button class="msg-thread-back" onclick="fpMsgThread=null;fpRender('messages')">← Back</button>
+      <div class="friend-av" style="width:26px;height:26px;font-size:10px;flex-shrink:0">${fInitials}</div>
+      <span class="msg-thread-name">${escapeHtml(fName)}</span>
+    </div>
+    <div class="msg-list" id="fp-msg-list">${msgsHTML}</div>
+    <div class="msg-input-row">
+      <textarea class="msg-inp" id="fp-msg-inp" rows="1" placeholder="Message ${escapeHtml(fName)}..." onkeydown="fpMsgKey(event,'${fEmail}')"></textarea>
+      <button class="msg-send-btn" onclick="fpSendMsg('${fEmail}')">Send</button>
+    </div>
+  </div>`;
+
+  // Scroll to bottom
+  const msgList = document.getElementById('fp-msg-list');
+  if (msgList) setTimeout(() => { msgList.scrollTop = msgList.scrollHeight; }, 50);
+}
+
+function fpMsgKey(e, fEmail) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); fpSendMsg(fEmail); }
+}
+
+function fpSendMsg(fEmail) {
+  const inp = document.getElementById('fp-msg-inp');
+  const text = inp ? inp.value.trim() : '';
+  if (!text) return;
+  const me = friendsGetMe(); if (!me) return;
+  const db = friendsGetDB();
+  friendsEnsureStructure(db, me);
+  friendsEnsureStructure(db, fEmail);
+  const tid = threadId(me, fEmail);
+  const msg = { from: me, text, ts: Date.now() };
+  // Write to MY messages
+  if (!db[me].messages[tid])  db[me].messages[tid]  = [];
+  db[me].messages[tid].push(msg);
+  // Write to THEIR messages (cross-user delivery)
+  if (!db[fEmail].messages[tid]) db[fEmail].messages[tid] = [];
+  db[fEmail].messages[tid].push(msg);
+  friendsSaveDB(db);
+  if (inp) inp.value = '';
+  fpRenderMsgThread(fEmail);
+}
+
+// ── Settings page lists ──
+function friendsRefreshSettingsLists() {
+  const me = friendsGetMe(); if (!me) return;
+  const db = friendsGetDB();
+  friendsEnsureStructure(db, me);
+  const user = db[me];
+
+  // Profile link
+  const linkEl = document.getElementById('set-friends-link');
+  if (linkEl) linkEl.textContent = 'ordeck.app/u/' + me;
+
+  // Requests
+  const reqEl = document.getElementById('set-requests-list');
+  if (reqEl) {
+    const reqs = user.requests || {};
+    const keys = Object.keys(reqs);
+    if (keys.length === 0) {
+      reqEl.innerHTML = '<div class="fp-empty" style="padding:.5rem 0">No incoming requests.</div>';
+    } else {
+      reqEl.innerHTML = keys.map(email => {
+        const r = reqs[email];
+        const name = r.name || email.split('@')[0];
+        const initials = name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+        return friendCardHTML({ email, name, initials, online: false }, 'request');
+      }).join('');
+    }
+  }
+
+  // Friends list
+  const flEl = document.getElementById('set-friends-list');
+  if (flEl) {
+    const friends = user.friends || {};
+    const keys = Object.keys(friends);
+    if (keys.length === 0) {
+      flEl.innerHTML = '<div class="fp-empty" style="padding:.5rem 0">No friends yet.</div>';
+    } else {
+      flEl.innerHTML = keys.map(fEmail => {
+        const fUser = db[fEmail];
+        const name = (fUser && fUser.name) || fEmail.split('@')[0];
+        const initials = name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+        return friendCardHTML({ email: fEmail, name, initials, plan: fUser && fUser.plan }, 'friend');
+      }).join('');
+    }
+  }
+}
+
+// Refresh when friends settings tab is opened
+const _origSetT = window.setT;
+window.setT = function(el, id) {
+  _origSetT(el, id);
+  if (id === 'sfriends') friendsRefreshSettingsLists();
+};
+
+// ── Misc helpers ──
+function friendsCopyLink() {
+  const me = friendsGetMe(); if (!me) { showToast('Log in first'); return; }
+  const link = 'ordeck.app/u/' + me;
+  navigator.clipboard.writeText(link).then(() => showToast('Profile link copied!')).catch(() => showToast('Link: ' + link));
+}
+
+function friendsTimeAgo(ts) {
+  const diff = Date.now() - ts;
+  if (diff < 60000)  return 'just now';
+  if (diff < 3600000) return Math.floor(diff/60000) + 'm ago';
+  if (diff < 86400000) return Math.floor(diff/3600000) + 'h ago';
+  return Math.floor(diff/86400000) + 'd ago';
+}
+
+function showMsgNotif(msg) {
+  const el = document.getElementById('msg-notif');
+  if (!el) return;
+  el.innerHTML = '<i class="ti ti-message" aria-hidden="true"></i> ' + escapeHtml(msg);
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 3500);
+}
+
+// Start polling on boot if logged in
+setTimeout(function() {
+  if (currentUser) {
+    if (!fpMsgPollIv) fpMsgPollIv = setInterval(fpPoll, 4000);
+    fpPoll();
+  }
+}, 1500);
