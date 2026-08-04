@@ -40,19 +40,20 @@ window.addEventListener('popstate',function(e){
   }
 });
 
-// On first load, route to the correct screen based on URL
+// On first load: always start with splash so the app initialises.
+// After splash transitions to auth, auth checks session and goes to home if logged in.
+// Deep-link routing (e.g. /studio/tidal-beat) is applied AFTER the user is logged in
+// by storing the intended path and restoring it post-login.
 (function(){
-  const path=window.location.pathname;
-  const id=ROUTE_SCREENS[path];
-  if(id&&id!=='s-home'){
-    // Defer so app finishes initialising first
-    setTimeout(()=>{
-      const el=document.getElementById(id);
-      if(el){
-        document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
-        el.classList.add('active');
-      }
-    },100);
+  const path = window.location.pathname;
+  const id   = ROUTE_SCREENS[path];
+  // If there's a deep link target that isn't home/auth/splash, store it
+  if (id && id !== 's-home' && id !== 's-auth' && id !== 's-splash' && id !== 's-tutorial') {
+    try { sessionStorage.setItem('ordeck_deeplink', id); } catch(e){}
+  }
+  // Always reset to splash path on load so history is clean
+  if (path !== '/' && path !== '/home') {
+    try { history.replaceState({screen:'s-splash'}, '', '/'); } catch(e){}
   }
 })();
 
@@ -110,25 +111,62 @@ function timeAgo(ts){
 })();
 
 // ── SPLASH ──
-(function(){
-  const steps=['Initialising engine…','Loading audio runtime…','Building UI modules…','Compiling shaders…','Mounting studios…','Almost ready…'];
-  setTimeout(()=>{const el=document.getElementById('sp-I');if(el){el.style.opacity='1';el.style.transform='scale(1)'}},150);
-  setTimeout(()=>{const el=document.getElementById('sp-word');if(el)el.style.opacity='1'},500);
-  setTimeout(()=>{const el=document.getElementById('sp-sub');if(el)el.style.opacity='1'},800);
-  let p=0,si=0;
-  const fill=document.getElementById('sp-fill');
-  const pct=document.getElementById('sp-pct');
-  const step=document.getElementById('sp-step');
-  const iv=setInterval(()=>{
-    p=Math.min(100,p+(p<60?1.6:p<85?1.1:.7));
-    if(fill)fill.style.width=p+'%';
-    if(pct)pct.textContent=Math.floor(p)+'%';
-    const ni=Math.min(steps.length-1,Math.floor(p/100*steps.length));
-    if(ni!==si){si=ni;if(step){step.style.opacity='0';setTimeout(()=>{step.textContent=steps[si];step.style.opacity='1'},180)}}
-    if(p>=100)clearInterval(iv);
-  },28);
-  setTimeout(()=>go('s-auth'),3400);
-})();
+function runSplash() {
+  const steps = ['Initialising engine…','Loading audio runtime…','Building UI modules…','Mounting studios…','Almost ready…'];
+  const splashEl = document.getElementById('s-splash');
+  const spI      = document.getElementById('sp-I');
+  const spWord   = document.getElementById('sp-word');
+  const spSub    = document.getElementById('sp-sub');
+  const fill     = document.getElementById('sp-fill');
+  const pct      = document.getElementById('sp-pct');
+  const step     = document.getElementById('sp-step');
+
+  // If no splash screen in the DOM, skip straight to auth
+  if (!splashEl) { go('s-auth'); return; }
+
+  // Animate logo in
+  if (spI)    { spI.style.opacity    = '0'; spI.style.transform = 'scale(.5)'; setTimeout(() => { spI.style.opacity='1'; spI.style.transform='scale(1)'; }, 150); }
+  if (spWord) { spWord.style.opacity = '0'; setTimeout(() => { spWord.style.opacity = '1'; }, 500); }
+  if (spSub)  { spSub.style.opacity  = '0'; setTimeout(() => { spSub.style.opacity  = '1'; }, 800); }
+
+  // Progress bar
+  let p  = 0;
+  let si = 0;
+  const iv = setInterval(() => {
+    p = Math.min(100, p + (p < 60 ? 1.8 : p < 85 ? 1.2 : 0.8));
+    if (fill)  fill.style.width   = p + '%';
+    if (pct)   pct.textContent    = Math.floor(p) + '%';
+    const ni = Math.min(steps.length - 1, Math.floor(p / 100 * steps.length));
+    if (ni !== si) {
+      si = ni;
+      if (step) {
+        step.style.opacity = '0';
+        setTimeout(() => { if (step) { step.textContent = steps[si]; step.style.opacity = '1'; } }, 180);
+      }
+    }
+    if (p >= 100) {
+      clearInterval(iv);
+      // Small pause at 100% then transition
+      setTimeout(() => {
+        if (splashEl) {
+          splashEl.style.opacity    = '0';
+          splashEl.style.transition = 'opacity .5s';
+        }
+        const target = window._splashTarget || 's-auth';
+        setTimeout(() => go(target), 520);
+      }, 300);
+    }
+  }, 28);
+}
+
+// Run splash on DOMContentLoaded so all elements exist
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', runSplash);
+} else {
+  // DOM already ready (script deferred or at end of body)
+  runSplash();
+}
+
 
 // ── AUTH ──
 function authTab(t){
@@ -164,7 +202,13 @@ function tutNext(){
   const dots=document.querySelectorAll('.tut-dot');
   slides[tutStep].style.display='none';
   tutStep++;
-  if(tutStep>=tutData.length){go('s-home');return}
+  if(tutStep>=tutData.length){
+    // Restore any deep-link target from before login
+    let deepLink = null;
+    try { deepLink = sessionStorage.getItem('ordeck_deeplink'); sessionStorage.removeItem('ordeck_deeplink'); } catch(e){}
+    go(deepLink || 's-home');
+    return;
+  }
   slides[tutStep].style.display='block';
   dots.forEach((d,i)=>d.classList.toggle('on',i<=tutStep));
   document.getElementById('tut-ctr').textContent=(tutStep+1)+' / '+tutData.length;
@@ -2600,17 +2644,27 @@ function isPremium()  { return currentUser && currentUser.plan === 'prototype-pl
 // ── Boot: restore session ──
 (function bootAuth() {
   const session = sessionLoad();
-  if (!session) return; // not logged in — splash will go to auth
+  if (!session) return; // not logged in — runSplash will go to auth normally
   const db = dbLoad();
   const user = db[session.email];
-  if (!user) return; // account deleted
+  if (!user) { sessionClear(); return; } // account deleted
   currentUser = user;
   userPlan = user.plan || 'standard';
-  // Restore UI with user data
+  // Flag so runSplash skips the auth screen and goes straight to home
+  window._splashTarget = 's-home';
   setTimeout(function() {
     applyUserToUI();
     if (userPlan === 'prototype-plus') applyPrototypePlus();
-  }, 100);
+    if (adminUnlocked) {
+      const btn = document.getElementById('admin-home-btn');
+      if (btn) btn.classList.add('visible');
+    }
+    // Show broadcast if any
+    try {
+      const bcast = localStorage.getItem('ordeck-broadcast');
+      if (bcast) setTimeout(() => showToast('📢 ' + bcast), 3600);
+    } catch(e){}
+  }, 200);
 })();
 
 // ── Apply user data to UI elements ──
@@ -2681,7 +2735,15 @@ function _doAuth() {
       try { localStorage.setItem('ordeck-projects', JSON.stringify(Object.values(user.projects))); } catch(e){}
     }
     showToast('Welcome back, ' + (user.name || email.split('@')[0]) + '!');
-    go('s-tutorial');
+    // Restore deep-link if any
+    let deepLink2 = null;
+    try { deepLink2 = sessionStorage.getItem('ordeck_deeplink'); sessionStorage.removeItem('ordeck_deeplink'); } catch(e){}
+    // Check for broadcast message
+    try {
+      const bcast = localStorage.getItem('ordeck-broadcast');
+      if (bcast) showToast('📢 ' + bcast);
+    } catch(e){}
+    go(deepLink2 || 's-home');
   }
 }
 
